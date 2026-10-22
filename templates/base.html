@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block title %}HR Portal{% endblock %}</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    {% if employee %}
+    <header class="topbar">
+        <a class="brand" href="{{ url_for('directory') }}">HR Portal</a>
+        <nav aria-label="Main navigation">
+            <a href="{{ url_for('directory') }}">Directory</a>
+            <span class="signed-in">{{ employee.first_name or '' }} {{ employee.last_name or '' }}</span>
+            <a href="{{ url_for('logout') }}">Log out</a>
+        </nav>
+    </header>
+    {% endif %}
+    <main class="{% if not employee %}login-main{% else %}page-main{% endif %}">
+        {% block content %}{% endblock %}
+    </main>
+</body>
+</html>

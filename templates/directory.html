@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+
+{% block title %}Directory | HR Portal{% endblock %}
+
+{% block content %}
+<div class="page-heading">
+    <div>
+        <div class="eyebrow">PEOPLE</div>
+        <h1>Corporate directory</h1>
+        <p class="muted">Find contact and team information for your colleagues.</p>
+    </div>
+    <div class="result-count">{{ total }} {% if total == 1 %}employee{% else %}employees{% endif %}</div>
+</div>
+
+<form class="filter-panel" method="get" action="{{ url_for('directory') }}">
+    <div class="search-field">
+        <label for="q">Search</label>
+        <input id="q" name="q" type="search" value="{{ search }}" placeholder="Name, email, title...">
+    </div>
+    <div>
+        <label for="department">Department</label>
+        <select id="department" name="department">
+            <option value="">All departments</option>
+            {% for item in departments %}
+            <option value="{{ item.department }}" {% if department_filter == item.department %}selected{% endif %}>{{ item.department }}</option>
+            {% endfor %}
+        </select>
+    </div>
+    <div>
+        <label for="team">Team</label>
+        <select id="team" name="team">
+            <option value="">All teams</option>
+            {% for item in teams %}
+            <option value="{{ item.team }}" {% if team_filter == item.team %}selected{% endif %}>{{ item.team }}</option>
+            {% endfor %}
+        </select>
+    </div>
+    <button type="submit">Apply filters</button>
+</form>
+
+<div class="table-wrap">
+    <table>
+        <thead>
+            <tr>
+                <th>Name</th>
+                <th>Title</th>
+                <th>Department</th>
+                <th>Team</th>
+                <th>Email</th>
+                <th>Phone</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for person in employees %}
+            <tr>
+                <td data-label="Name"><a class="person-link" href="{{ url_for('profile', employee_id=person.id) }}">{{ person.first_name or '' }} {{ person.last_name or '' }}</a></td>
+                <td data-label="Title">{{ person.title or '—' }}</td>
+                <td data-label="Department">{{ person.department or '—' }}</td>
+                <td data-label="Team">{{ person.team or '—' }}</td>
+                <td data-label="Email">{% if person.email %}<a href="mailto:{{ person.email }}">{{ person.email }}</a>{% else %}—{% endif %}</td>
+                <td data-label="Phone">{{ person.phone or '—' }}</td>
+            </tr>
+            {% else %}
+            <tr><td class="empty-state" colspan="6">No employees match these filters.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+{% if page_count > 1 %}
+<nav class="pagination" aria-label="Directory pages">
+    {% if page > 1 %}
+    <a href="{{ url_for('directory', q=search, department=department_filter, team=team_filter, page=page - 1) }}">Previous</a>
+    {% else %}
+    <span class="disabled">Previous</span>
+    {% endif %}
+    <span>Page {{ page }} of {{ page_count }}</span>
+    {% if page < page_count %}
+    <a href="{{ url_for('directory', q=search, department=department_filter, team=team_filter, page=page + 1) }}">Next</a>
+    {% else %}
+    <span class="disabled">Next</span>
+    {% endif %}
+</nav>
+{% endif %}
+{% endblock %}

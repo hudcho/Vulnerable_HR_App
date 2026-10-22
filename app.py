@@ -1,0 +1,199 @@
+import sqlite3
+from functools import wraps
+
+from flask import Flask, abort, g, redirect, render_template, request, session, url_for
+
+import config
+
+
+app = Flask(__name__)
+app.config["SECRET_KEY"] = config.SECRET_KEY
+app.config["DATABASE"] = str(config.DATABASE)
+PAGE_SIZE = 50
+
+
+def get_db():
+    if "db" not in g:
+        g.db = sqlite3.connect(app.config["DATABASE"])
+        g.db.row_factory = sqlite3.Row
+    return g.db
+
+
+@app.teardown_appcontext
+def close_db(_error=None):
+    connection = g.pop("db", None)
+    if connection is not None:
+        connection.close()
+
+
+def verify_password(stored_password, submitted_password):
+    """Compare passwords; replace this function when password hashing is introduced."""
+    return stored_password is not None and stored_password == submitted_password
+
+
+def login_required(view):
+    @wraps(view)
+    def wrapped_view(*args, **kwargs):
+        if "employee_id" not in session:
+            return redirect(url_for("login"))
+        return view(*args, **kwargs)
+
+    return wrapped_view
+
+
+def get_logged_in_employee():
+    return get_db().execute(
+        """
+        SELECT id, first_name, last_name
+        FROM employees
+        WHERE id = ?
+        """,
+        (session["employee_id"],),
+    ).fetchone()
+
+
+@app.route("/", methods=("GET", "POST"))
+def login():
+    """Authenticate against credentials and start a session."""
+    error = None
+    if request.method == "POST":
+        username = request.form.get("username", "").strip()
+        password = request.form.get("password", "")
+        credential = get_db().execute(
+            """
+            SELECT employee_id, password
+            FROM credentials
+            WHERE username = ?
+            """,
+            (username,),
+        ).fetchone()
+        if credential and verify_password(credential["password"], password):
+            session.clear()
+            session["employee_id"] = credential["employee_id"]
+            return redirect(url_for("directory"))
+        error = "Invalid username or password"
+    return render_template("login.html", error=error)
+
+
+@app.route("/logout")
+def logout():
+    """Clear the current session and return to login."""
+    session.clear()
+    return redirect(url_for("login"))
+
+
+@app.route("/directory")
+@login_required
+def directory():
+    """Show searchable, filterable, paginated employee records."""
+    db = get_db()
+    employee = get_logged_in_employee()
+    if employee is None:
+        session.clear()
+        return redirect(url_for("login"))
+
+    search = request.args.get("q", "").strip()
+    department_filter = request.args.get("department", "").strip()
+    team_filter = request.args.get("team", "").strip()
+    try:
+        page = max(1, int(request.args.get("page", "1")))
+    except ValueError:
+        page = 1
+
+    conditions = []
+    parameters = []
+    if search:
+        searchable = (
+            "first_name",
+            "last_name",
+            "email",
+            "title",
+            "department",
+            "team",
+        )
+        conditions.append(
+            "(" + " OR ".join(f"LOWER({column}) LIKE LOWER(?)" for column in searchable) + ")"
+        )
+        parameters.extend([f"%{search}%"] * len(searchable))
+    if department_filter:
+        conditions.append("department = ?")
+        parameters.append(department_filter)
+    if team_filter:
+        conditions.append("team = ?")
+        parameters.append(team_filter)
+
+    where_clause = f"WHERE {' AND '.join(conditions)}" if conditions else ""
+    total = db.execute(
+        f"SELECT COUNT(*) FROM employees {where_clause}",
+        parameters,
+    ).fetchone()[0]
+    page_count = max(1, (total + PAGE_SIZE - 1) // PAGE_SIZE)
+    page = min(page, page_count)
+    employees = db.execute(
+        f"""
+        SELECT id, first_name, last_name, title, department, team, email, phone
+        FROM employees
+        {where_clause}
+        ORDER BY last_name COLLATE NOCASE, first_name COLLATE NOCASE, id
+        LIMIT ? OFFSET ?
+        """,
+        [*parameters, PAGE_SIZE, (page - 1) * PAGE_SIZE],
+    ).fetchall()
+    departments = db.execute(
+        """
+        SELECT DISTINCT department FROM employees
+        WHERE department IS NOT NULL AND department != ''
+        ORDER BY department COLLATE NOCASE
+        """
+    ).fetchall()
+    teams = db.execute(
+        """
+        SELECT DISTINCT team FROM employees
+        WHERE team IS NOT NULL AND team != ''
+        ORDER BY team COLLATE NOCASE
+        """
+    ).fetchall()
+    return render_template(
+        "directory.html",
+        employee=employee,
+        employees=employees,
+        departments=departments,
+        teams=teams,
+        search=search,
+        department_filter=department_filter,
+        team_filter=team_filter,
+        page=page,
+        page_count=page_count,
+        total=total,
+    )
+
+
+@app.route("/user/<int:employee_id>")
+@login_required
+def profile(employee_id):
+    """Show an employee profile without accessing credential data."""
+    employee = get_logged_in_employee()
+    if employee is None:
+        session.clear()
+        return redirect(url_for("login"))
+
+    profile_employee = get_db().execute(
+        """
+        SELECT id, first_name, last_name, title, department, team, email, phone,
+               address, city, state, zip
+        FROM employees
+        WHERE id = ?
+        """,
+        (employee_id,),
+    ).fetchone()
+    if profile_employee is None:
+        abort(404)
+    return render_template(
+        "profile.html",
+        employee=employee,
+        profile_employee=profile_employee,
+    )
+
+
+if __name__ == "__main__":
+    app.run(host=config.HOST, port=config.PORT)

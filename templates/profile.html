@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+
+{% block title %}{{ profile_employee.first_name or '' }} {{ profile_employee.last_name or '' }} | HR Portal{% endblock %}
+
+{% block content %}
+<a class="back-link" href="{{ url_for('directory') }}">&larr; Back to directory</a>
+<section class="profile-card">
+    <div class="profile-header">
+        <div class="avatar" aria-hidden="true">{{ (profile_employee.first_name or '?')[:1] }}{{ (profile_employee.last_name or '')[:1] }}</div>
+        <div>
+            <div class="eyebrow">EMPLOYEE PROFILE</div>
+            <h1>{{ profile_employee.first_name or '' }} {{ profile_employee.last_name or '' }}</h1>
+            <p class="muted">{{ profile_employee.title or 'Title not listed' }}</p>
+        </div>
+    </div>
+    <div class="profile-grid">
+        <div class="profile-section">
+            <h2>Work information</h2>
+            <dl>
+                <dt>Department</dt><dd>{{ profile_employee.department or '—' }}</dd>
+                <dt>Team</dt><dd>{{ profile_employee.team or '—' }}</dd>
+                <dt>Email</dt><dd>{% if profile_employee.email %}<a href="mailto:{{ profile_employee.email }}">{{ profile_employee.email }}</a>{% else %}—{% endif %}</dd>
+                <dt>Phone</dt><dd>{{ profile_employee.phone or '—' }}</dd>
+            </dl>
+        </div>
+        <div class="profile-section">
+            <h2>Address</h2>
+            <dl>
+                <dt>Street</dt><dd>{{ profile_employee.address or '—' }}</dd>
+                <dt>City</dt><dd>{{ profile_employee.city or '—' }}</dd>
+                <dt>State</dt><dd>{{ profile_employee.state or '—' }}</dd>
+                <dt>ZIP code</dt><dd>{{ profile_employee.zip or '—' }}</dd>
+            </dl>
+        </div>
+    </div>
+</section>
+{% endblock %}

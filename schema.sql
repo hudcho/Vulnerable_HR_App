@@ -1,0 +1,33 @@
+CREATE TABLE IF NOT EXISTS employees (
+    id INTEGER PRIMARY KEY,
+    first_name TEXT,
+    last_name TEXT,
+    phone TEXT,
+    email TEXT,
+    address TEXT,
+    city TEXT,
+    state TEXT,
+    zip TEXT,
+    team TEXT,
+    department TEXT,
+    title TEXT,
+    group1 TEXT,
+    group2 TEXT,
+    group3 TEXT,
+    group4 TEXT,
+    group5 TEXT,
+    group6 TEXT,
+    group7 TEXT,
+    group8 TEXT,
+    group9 TEXT,
+    group10 TEXT,
+    ou TEXT
+);
+
+CREATE TABLE IF NOT EXISTS credentials (
+    employee_id INTEGER PRIMARY KEY,
+    username TEXT NOT NULL UNIQUE,
+    password TEXT,
+    otp_secret TEXT,
+    FOREIGN KEY (employee_id) REFERENCES employees (id) ON DELETE CASCADE
+);

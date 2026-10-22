@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+
+{% block title %}Sign in | HR Portal{% endblock %}
+
+{% block content %}
+<section class="login-card">
+    <div class="eyebrow">EMPLOYEE ACCESS</div>
+    <h1>Welcome to HR Portal</h1>
+    <p class="muted">Sign in to view the corporate directory.</p>
+    {% if error %}
+    <div class="alert" role="alert">{{ error }}</div>
+    {% endif %}
+    <form method="post" action="{{ url_for('login') }}">
+        <label for="username">Username</label>
+        <input id="username" name="username" type="text" autocomplete="username" required autofocus>
+        <label for="password">Password</label>
+        <input id="password" name="password" type="password" autocomplete="current-password" required>
+        <button type="submit">Sign in</button>
+    </form>
+</section>
+{% endblock %}
