@@ -219,7 +219,7 @@ button:hover {
     margin-bottom: 20px;
     padding: 18px;
     display: grid;
-    grid-template-columns: minmax(220px, 1fr) minmax(170px, .65fr) minmax(150px, .55fr) auto;
+    grid-template-columns: minmax(220px, 1fr) minmax(170px, .65fr) auto;
     align-items: end;
     gap: 14px;
     background: #fff;

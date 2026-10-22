@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 
-{% block title %}{{ profile_employee.first_name or '' }} {{ profile_employee.last_name or '' }} | HR Portal{% endblock %}
+{% block title %}{{ profile_employee.first_name or '' }} {{ profile_employee.last_name or '' }} | AVEN HR PORTAL{% endblock %}
 
 {% block content %}
 <a class="back-link" href="{{ url_for('directory') }}">&larr; Back to directory</a>
@@ -18,9 +18,8 @@
             <h2>Work information</h2>
             <dl>
                 <dt>Department</dt><dd>{{ profile_employee.department or '—' }}</dd>
-                <dt>Team</dt><dd>{{ profile_employee.team or '—' }}</dd>
                 <dt>Email</dt><dd>{% if profile_employee.email %}<a href="mailto:{{ profile_employee.email }}">{{ profile_employee.email }}</a>{% else %}—{% endif %}</dd>
-                <dt>Phone</dt><dd>{{ profile_employee.phone or '—' }}</dd>
+                <dt>Phone</dt><dd>{{ profile_employee.phone|phone or '—' }}</dd>
             </dl>
         </div>
         <div class="profile-section">

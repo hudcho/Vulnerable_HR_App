@@ -12,6 +12,21 @@ app.config["DATABASE"] = str(config.DATABASE)
 PAGE_SIZE = 50
 
 
+def format_phone(phone):
+    """Format ten-digit phone numbers, preserving values with other formats."""
+    if phone is None:
+        return None
+    digits = "".join(character for character in str(phone) if character.isdigit())
+    if len(digits) == 11 and digits.startswith("1"):
+        digits = digits[1:]
+    if len(digits) == 10:
+        return f"({digits[:3]})-{digits[3:6]}-{digits[6:]}"
+    return phone
+
+
+app.add_template_filter(format_phone, "phone")
+
+
 def get_db():
     if "db" not in g:
         g.db = sqlite3.connect(app.config["DATABASE"])
@@ -94,7 +109,6 @@ def directory():
 
     search = request.args.get("q", "").strip()
     department_filter = request.args.get("department", "").strip()
-    team_filter = request.args.get("team", "").strip()
     try:
         page = max(1, int(request.args.get("page", "1")))
     except ValueError:
@@ -109,7 +123,6 @@ def directory():
             "email",
             "title",
             "department",
-            "team",
         )
         conditions.append(
             "(" + " OR ".join(f"LOWER({column}) LIKE LOWER(?)" for column in searchable) + ")"
@@ -118,9 +131,6 @@ def directory():
     if department_filter:
         conditions.append("department = ?")
         parameters.append(department_filter)
-    if team_filter:
-        conditions.append("team = ?")
-        parameters.append(team_filter)
 
     where_clause = f"WHERE {' AND '.join(conditions)}" if conditions else ""
     total = db.execute(
@@ -131,7 +141,7 @@ def directory():
     page = min(page, page_count)
     employees = db.execute(
         f"""
-        SELECT id, first_name, last_name, title, department, team, email, phone
+        SELECT id, first_name, last_name, title, department, email, phone
         FROM employees
         {where_clause}
         ORDER BY last_name COLLATE NOCASE, first_name COLLATE NOCASE, id
@@ -146,22 +156,13 @@ def directory():
         ORDER BY department COLLATE NOCASE
         """
     ).fetchall()
-    teams = db.execute(
-        """
-        SELECT DISTINCT team FROM employees
-        WHERE team IS NOT NULL AND team != ''
-        ORDER BY team COLLATE NOCASE
-        """
-    ).fetchall()
     return render_template(
         "directory.html",
         employee=employee,
         employees=employees,
         departments=departments,
-        teams=teams,
         search=search,
         department_filter=department_filter,
-        team_filter=team_filter,
         page=page,
         page_count=page_count,
         total=total,
@@ -179,7 +180,7 @@ def profile(employee_id):
 
     profile_employee = get_db().execute(
         """
-        SELECT id, first_name, last_name, title, department, team, email, phone,
+        SELECT id, first_name, last_name, title, department, email, phone,
                address, city, state, zip
         FROM employees
         WHERE id = ?

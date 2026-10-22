@@ -33,6 +33,7 @@ EMPLOYEE_COLUMNS = (
     "ou",
 )
 CREDENTIAL_COLUMNS = ("username", "password", "otp_secret")
+DATA_ROWS_TO_IMPORT = 802
 HEADER_ALIASES = {
     "otp_secret": "otp_secret",
     **{f"group_{number}": f"group{number}" for number in range(1, 11)},
@@ -88,6 +89,9 @@ def seed_database(xlsx_path):
     connection = sqlite3.connect(DATABASE)
     loaded = 0
     skipped = []
+    skipped_after_limit = 0
+    first_row_after_limit = None
+    last_row_after_limit = None
     try:
         connection.execute("PRAGMA foreign_keys = ON")
         connection.executescript(schema_path.read_text(encoding="utf-8"))
@@ -104,6 +108,14 @@ def seed_database(xlsx_path):
         )
 
         for row_number, row in enumerate(rows, start=2):
+            if row_number > DATA_ROWS_TO_IMPORT + 1:
+                if any(value is not None for value in row):
+                    skipped_after_limit += 1
+                    if first_row_after_limit is None:
+                        first_row_after_limit = row_number
+                    last_row_after_limit = row_number
+                continue
+
             values = {
                 column: normalize_cell(row[header_indexes[column]])
                 if header_indexes[column] < len(row)
@@ -148,9 +160,14 @@ def seed_database(xlsx_path):
         workbook.close()
 
     print(f"Rows loaded: {loaded}")
-    print(f"Rows skipped: {len(skipped)}")
+    print(f"Rows skipped: {len(skipped) + skipped_after_limit}")
     for row_number, reason in skipped:
         print(f"  Row {row_number}: {reason}")
+    if skipped_after_limit:
+        print(
+            f"  Rows {first_row_after_limit}-{last_row_after_limit}: "
+            f"{skipped_after_limit} rows outside the first {DATA_ROWS_TO_IMPORT} data rows"
+        )
 
 
 def main():

@@ -1,4 +1,4 @@
-# HR Portal
+# AVEN HR PORTAL
 
 A small server-rendered employee directory built with Python 3, Flask, SQLite, and openpyxl. The application has no front-end build step or external asset dependencies.
 
@@ -19,7 +19,7 @@ A small server-rendered employee directory built with Python 3, Flask, SQLite, a
    python seed.py /path/to/users.xlsx
    ```
 
-   The first worksheet must contain a header row named for the spreadsheet fields: `id`, `password`, `OTP secret`, `first name`, `last name`, `username`, `phone`, `email`, `address`, `city`, `state`, `zip`, `team`, `department`, `title`, `group 1` through `group 10`, and `OU`. Header matching ignores case and whitespace. The seed script creates `hr.db` from `schema.sql` when needed, then replaces the existing employee and credential records. Blank cells are stored as `NULL`; numeric phone and ZIP values are stored as text.
+   The first worksheet must contain a header row named for the spreadsheet fields: `id`, `password`, `OTP secret`, `first name`, `last name`, `username`, `phone`, `email`, `address`, `city`, `state`, `zip`, `team`, `department`, `title`, `group 1` through `group 10`, and `OU`. Header matching ignores case and whitespace. The seed script creates `hr.db` from `schema.sql` when needed, then replaces the existing employee and credential records. It imports only the first 802 data rows after the header and reports later rows as skipped. Blank cells are stored as `NULL`; numeric phone and ZIP values are stored as text.
 
 4. Start the app:
 
@@ -31,4 +31,4 @@ A small server-rendered employee directory built with Python 3, Flask, SQLite, a
 
 ## Data and access
 
-Employee profile data is stored in `employees`; login data is stored separately in `credentials`. The login route is the only application route that queries `credentials`. Directory search, filters, and employee profiles use only `employees`; directory search covers first name, last name, email, title, department, and team. Passwords and OTP secrets are stored as imported, and neither is shown in the UI.
+Employee profile data is stored in `employees`; login data is stored separately in `credentials`. The login route is the only application route that queries `credentials`. Directory search, filters, and employee profiles use only `employees`; directory search covers first name, last name, email, title, and department. Phone numbers containing ten digits are displayed as `(XXX)-XXX-XXXX`; other formats are left unchanged. The interface is branded AVEN HR PORTAL. Passwords and OTP secrets are stored as imported, and neither is shown in the UI.

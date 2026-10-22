@@ -3,13 +3,13 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>{% block title %}HR Portal{% endblock %}</title>
+    <title>{% block title %}AVEN HR PORTAL{% endblock %}</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
     {% if employee %}
     <header class="topbar">
-        <a class="brand" href="{{ url_for('directory') }}">HR Portal</a>
+        <a class="brand" href="{{ url_for('directory') }}">AVEN HR PORTAL</a>
         <nav aria-label="Main navigation">
             <a href="{{ url_for('directory') }}">Directory</a>
             <span class="signed-in">{{ employee.first_name or '' }} {{ employee.last_name or '' }}</span>
