@@ -1,3 +1,7 @@
+/*
+ * Local styles for the server-rendered HR Portal templates.
+ * Responsive rules adapt the navigation, filters, and directory table to small screens.
+ */
 :root {
     color-scheme: light;
     --navy: #17324d;

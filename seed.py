@@ -1,3 +1,11 @@
+"""Import employee and credential data from an Excel workbook into SQLite.
+
+This command-line seeder reads the first worksheet, maps normalized headers to
+the employees and credentials tables defined by schema.sql, and replaces their
+existing contents in the configured database. It uses config.DATABASE and
+requires openpyxl to read the workbook.
+"""
+
 import argparse
 import sqlite3
 from pathlib import Path
@@ -33,7 +41,11 @@ EMPLOYEE_COLUMNS = (
     "ou",
 )
 CREDENTIAL_COLUMNS = ("username", "password", "otp_secret")
+# This workbook contains repeated ID ranges for later teams; only its first
+# 802 data rows belong in this database.
 DATA_ROWS_TO_IMPORT = 802
+# Spreadsheet labels such as "OTP_Secret" and "Group 1" normalize to these
+# database column names.
 HEADER_ALIASES = {
     "otp_secret": "otp_secret",
     **{f"group_{number}": f"group{number}" for number in range(1, 11)},
@@ -47,6 +59,7 @@ def normalize_header(value):
 
 
 def normalize_cell(value):
+    """Trim cell values, keep blanks NULL, and avoid float-style integer text."""
     if value is None:
         return None
     if isinstance(value, str):
@@ -68,6 +81,7 @@ def parse_employee_id(value):
 
 
 def seed_database(xlsx_path):
+    """Validate workbook headers, reload records, and report skipped rows."""
     workbook = load_workbook(xlsx_path, read_only=True, data_only=True)
     worksheet = workbook.worksheets[0]
     rows = worksheet.iter_rows(values_only=True)
@@ -95,6 +109,7 @@ def seed_database(xlsx_path):
     try:
         connection.execute("PRAGMA foreign_keys = ON")
         connection.executescript(schema_path.read_text(encoding="utf-8"))
+        # Delete dependent login rows first because credentials reference employees.
         connection.execute("DELETE FROM credentials")
         connection.execute("DELETE FROM employees")
 
@@ -109,6 +124,8 @@ def seed_database(xlsx_path):
 
         for row_number, row in enumerate(rows, start=2):
             if row_number > DATA_ROWS_TO_IMPORT + 1:
+                # Count nonblank rows outside the import limit without reporting
+                # duplicate IDs as individual insertion errors.
                 if any(value is not None for value in row):
                     skipped_after_limit += 1
                     if first_row_after_limit is None:
@@ -127,6 +144,7 @@ def seed_database(xlsx_path):
                 continue
 
             try:
+                # Keep a failed employee/credential pair from leaving half a row.
                 connection.execute("SAVEPOINT seed_row")
                 employee_id = parse_employee_id(values["id"])
                 if values["username"] is None:

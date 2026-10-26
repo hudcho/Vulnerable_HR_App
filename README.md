@@ -1,5 +1,8 @@
 # AVEN HR PORTAL
 
+This guide covers setup and operation of the Flask app in `app.py`, the SQLite
+tables in `schema.sql`, and the workbook import command in `seed.py`.
+
 A small server-rendered employee directory built with Python 3, Flask, SQLite, and openpyxl. The application has no front-end build step or external asset dependencies.
 
 ## Setup

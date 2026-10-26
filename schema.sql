@@ -1,3 +1,5 @@
+-- SQLite schema loaded by seed.py; app.py reads employee data and authenticates
+-- against credentials. The foreign key ties each login record to one employee.
 CREATE TABLE IF NOT EXISTS employees (
     id INTEGER PRIMARY KEY,
     first_name TEXT,

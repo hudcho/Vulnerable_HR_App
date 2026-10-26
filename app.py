@@ -1,3 +1,11 @@
+"""Flask routes and request helpers for the AVEN HR Portal.
+
+The app reads configuration from config.py and employee/login records from the
+SQLite database created by seed.py. Templates are rendered server-side; only
+the login route queries credentials, while directory and profile routes query
+employees.
+"""
+
 import sqlite3
 from functools import wraps
 
@@ -28,6 +36,7 @@ app.add_template_filter(format_phone, "phone")
 
 
 def get_db():
+    # Cache one connection for this request; close_db releases it afterward.
     if "db" not in g:
         g.db = sqlite3.connect(app.config["DATABASE"])
         g.db.row_factory = sqlite3.Row
@@ -132,12 +141,15 @@ def directory():
         conditions.append("department = ?")
         parameters.append(department_filter)
 
+    # SQL fragments are built only from fixed column names; user input stays in
+    # the bound parameters list for both the count and page queries.
     where_clause = f"WHERE {' AND '.join(conditions)}" if conditions else ""
     total = db.execute(
         f"SELECT COUNT(*) FROM employees {where_clause}",
         parameters,
     ).fetchone()[0]
     page_count = max(1, (total + PAGE_SIZE - 1) // PAGE_SIZE)
+    # Clamp out-of-range requests so pagination always renders a valid page.
     page = min(page, page_count)
     employees = db.execute(
         f"""
