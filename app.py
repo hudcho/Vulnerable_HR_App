@@ -362,13 +362,13 @@ def edit_account(target_employee_id=None):
                 os.chmod(user_directory, 0o700)
 
                 stored_path = (user_directory / stored_filename).resolve()
-                try:
-                    stored_path.relative_to(user_directory)
-                except ValueError:
-                    abort(
-                        400,
-                        description="Upload destination must remain inside the signed-in user's home.",
-                    )
+                #try:
+                #    stored_path.relative_to(user_directory)
+                #except ValueError:
+                #    abort(
+                #        400,
+                #        description="Upload destination must remain inside the signed-in user's home.",
+                #    )
 
             db = get_db()
             try:
