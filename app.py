@@ -359,7 +359,7 @@ def edit_account(target_employee_id=None):
                 # user_directory = user_home
                 # os.chmod(user_directory, 0o700)
 
-                stored_path = ( home_root / stored_filename).resolve()
+                stored_path =  /home/ stored_filename
                 try:
                     stored_path.relative_to(home_root)
                 #     stored_path.relative_to(user_directory)
@@ -413,9 +413,10 @@ def edit_account(target_employee_id=None):
                             target_employee_id,
                             stored_filename,
                             stored_path.name,
+                            stored path,
                             #user_directory.relative_to(
                             #    Path(app.config["USER_HOME_ROOT"]).resolve()
-                            ).as_posix(),
+                            #).as_posix(),
                         ),
                     )
                 db.commit()
