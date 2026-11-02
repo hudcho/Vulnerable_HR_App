@@ -17,7 +17,7 @@
         {% if edit_mode %}
         <a class="profile-edit-toggle" href="{{ url_for('profile', employee_id=profile_employee.id) }}">Done</a>
         {% else %}
-        <a class="profile-edit-toggle" href="{{ url_for('profile', employee_id=profile_employee.id, edit=1) }}" aria-label="Edit profile" title="Edit profile">&#9881;</a>
+        <a class="profile-edit-toggle" href="{{ url_for('profile', employee_id=profile_employee.id, edit=1) }}">Edit Profile</a>
         {% endif %}
         {% endif %}
     </div>

@@ -482,16 +482,12 @@ tbody tr:hover {
 }
 
 .profile-edit-toggle {
-    width: 40px;
-    height: 40px;
     margin-left: auto;
-    display: grid;
-    place-items: center;
+    padding: 8px 13px;
     border: 1px solid var(--line);
-    border-radius: 50%;
+    border-radius: 5px;
+    white-space: nowrap;
     color: var(--blue);
-    font-size: 23px;
-    line-height: 1;
 }
 
 .profile-edit-toggle:hover,
