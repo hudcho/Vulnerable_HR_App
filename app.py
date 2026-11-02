@@ -10,6 +10,7 @@ import os
 import re
 import shutil
 import sqlite3
+from datetime import datetime, timezone
 from functools import wraps
 from pathlib import Path
 
@@ -66,6 +67,17 @@ def format_phone(phone):
 
 
 app.add_template_filter(format_phone, "phone")
+
+
+def format_local_datetime(timestamp):
+    """Convert a SQLite UTC timestamp to the machine's local display time."""
+    parsed_timestamp = datetime.strptime(timestamp, "%Y-%m-%d %H:%M:%S")
+    return parsed_timestamp.replace(tzinfo=timezone.utc).astimezone().strftime(
+        "%Y-%m-%d %H:%M"
+    )
+
+
+app.add_template_filter(format_local_datetime, "local_datetime")
 
 
 def get_db():
