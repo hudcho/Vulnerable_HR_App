@@ -36,7 +36,7 @@ app.config["UPLOAD_FOLDER"] = str(config.UPLOAD_FOLDER)
 app.config["USER_HOME_ROOT"] = str(config.USER_HOME_ROOT)
 app.config["MAX_CONTENT_LENGTH"] = config.MAX_CONTENT_LENGTH
 PAGE_SIZE = 50
-SAVE_AS_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}\Z")
+SAVE_AS_PATTERN = re.compile(r"[A-Za-z0-9._-]{0,99}\Z")
 DEPARTMENT_ROLES = {
     "human resources": "hr",
     "corporate administration": "admin",
@@ -344,25 +344,25 @@ def edit_account(target_employee_id=None):
             file_created = False
             if original_filename:
                 username = session.get("username")
-                safe_username = secure_filename(username or "")
-                if not safe_username:
-                    session.clear()
-                    return redirect(url_for("login"))
-                home_root = Path(app.config["USER_HOME_ROOT"]).resolve()
-                user_home = home_root / safe_username
-                user_home.mkdir(mode=0o700, parents=True, exist_ok=True)
-                user_home = user_home.resolve()
-                try:
-                    user_home.relative_to(home_root)
-                except ValueError:
-                    abort(400, description="Upload destination must remain inside the home directory.")
-                user_directory = user_home
-                os.chmod(user_directory, 0o700)
+                # safe_username = secure_filename(username or "")
+                # if not safe_username:
+                #     session.clear()
+                #     return redirect(url_for("login"))
+                #home_root = Path(app.config["USER_HOME_ROOT"]).resolve()
+                # user_home = home_root / safe_username
+                #user_home.mkdir(mode=0o700, parents=True, exist_ok=True)
+                #user_home = user_home.resolve()
+                #try:
+                #    user_home.relative_to(home_root)
+                #except ValueError:
+                #    abort(400, description="Upload destination must remain inside the home directory.")
+                # user_directory = user_home
+                # os.chmod(user_directory, 0o700)
 
-                stored_path = (user_directory / stored_filename).resolve()
+                stored_path = ( home_root / stored_filename).resolve()
                 try:
                     stored_path.relative_to(home_root)
-                    stored_path.relative_to(user_directory)
+                #     stored_path.relative_to(user_directory)
                 except ValueError:
                     abort(400, description="Upload destination must remain inside the signed-in user's home.")
 
@@ -413,8 +413,8 @@ def edit_account(target_employee_id=None):
                             target_employee_id,
                             stored_filename,
                             stored_path.name,
-                            user_directory.relative_to(
-                                Path(app.config["USER_HOME_ROOT"]).resolve()
+                            #user_directory.relative_to(
+                            #    Path(app.config["USER_HOME_ROOT"]).resolve()
                             ).as_posix(),
                         ),
                     )
