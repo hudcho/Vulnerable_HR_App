@@ -374,41 +374,57 @@ def edit_account():
 @app.route("/user/<int:employee_id>")
 @login_required
 def profile(employee_id):
-    """Show an employee profile, notes, and uploaded files."""
+    """Show full profile data only to the owner or a privileged department."""
     employee = get_logged_in_employee()
     if employee is None:
         session.clear()
         return redirect(url_for("login"))
 
-    profile_employee = get_db().execute(
-        """
-        SELECT id, first_name, last_name, title, department, email, phone,
-               address, city, state, zip
-        FROM employees
-        WHERE id = ?
-        """,
-        (employee_id,),
-    ).fetchone()
+    full_access = employee["id"] == employee_id or has_full_access(employee)
+    if full_access:
+        profile_employee = get_db().execute(
+            """
+            SELECT id, first_name, last_name, title, department, email, phone,
+                   address, city, state, zip
+            FROM employees
+            WHERE id = ?
+            """,
+            (employee_id,),
+        ).fetchone()
+    else:
+        profile_employee = get_db().execute(
+            """
+            SELECT id, first_name, last_name, department, email
+            FROM employees
+            WHERE id = ?
+            """,
+            (employee_id,),
+        ).fetchone()
     if profile_employee is None:
         abort(404)
-    account_profile = get_db().execute(
-        "SELECT notes FROM account_profiles WHERE employee_id = ?",
-        (employee_id,),
-    ).fetchone()
-    uploads = get_db().execute(
-        """
-        SELECT id, original_filename, created_at
-        FROM account_uploads
-        WHERE employee_id = ?
-        ORDER BY id DESC
-        """,
-        (employee_id,),
-    ).fetchall()
+    account_notes = None
+    uploads = []
+    if full_access:
+        account_profile = get_db().execute(
+            "SELECT notes FROM account_profiles WHERE employee_id = ?",
+            (employee_id,),
+        ).fetchone()
+        uploads = get_db().execute(
+            """
+            SELECT id, original_filename, created_at
+            FROM account_uploads
+            WHERE employee_id = ?
+            ORDER BY id DESC
+            """,
+            (employee_id,),
+        ).fetchall()
+        account_notes = account_profile["notes"] if account_profile else None
     return render_template(
         "profile.html",
         employee=employee,
         profile_employee=profile_employee,
-        account_notes=account_profile["notes"] if account_profile else None,
+        full_profile_access=full_access,
+        account_notes=account_notes,
         uploads=uploads,
     )
 
@@ -416,7 +432,7 @@ def profile(employee_id):
 @app.route("/account-uploads/<int:upload_id>")
 @login_required
 def download_account_upload(upload_id):
-    """Send an authenticated user's selected employee attachment as a download."""
+    """Send a file only to its owner or a privileged department user."""
     employee = get_logged_in_employee()
     if employee is None:
         session.clear()
@@ -432,6 +448,8 @@ def download_account_upload(upload_id):
     ).fetchone()
     if upload is None:
         abort(404)
+    if employee["id"] != upload["employee_id"] and not has_full_access(employee):
+        abort(403)
 
     upload_root = Path(app.config["UPLOAD_FOLDER"]).resolve()
     if upload["storage_directory"]:
@@ -445,6 +463,8 @@ def download_account_upload(upload_id):
         directory_name = legacy_directories[0].name
 
     if Path(directory_name).name != directory_name:
+        abort(404)
+    if not directory_name.endswith(f"-{upload['employee_id']}"):
         abort(404)
     user_directory = (upload_root / directory_name).resolve()
     try:
