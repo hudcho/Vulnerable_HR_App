@@ -161,6 +161,7 @@ def directory():
         session.clear()
         return redirect(url_for("login"))
 
+    full_access = has_full_access(employee)
     search = request.args.get("q", "").strip()
     department_filter = request.args.get("department", "").strip()
     try:
@@ -171,41 +172,72 @@ def directory():
     conditions = []
     parameters = []
     if search:
-        searchable = (
+        searchable = [
             "first_name",
             "last_name",
             "email",
-            "title",
             "department",
-        )
+        ]
+        if full_access:
+            searchable.append("title")
         conditions.append(
-            "(" + " OR ".join(f"LOWER({column}) LIKE LOWER(?)" for column in searchable) + ")"
+            "(" + " OR ".join(f"LOWER(e.{column}) LIKE LOWER(?)" for column in searchable) + ")"
         )
         parameters.extend([f"%{search}%"] * len(searchable))
     if department_filter:
-        conditions.append("department = ?")
+        conditions.append("e.department = ?")
         parameters.append(department_filter)
 
     # SQL fragments are built only from fixed column names; user input stays in
     # the bound parameters list for both the count and page queries.
     where_clause = f"WHERE {' AND '.join(conditions)}" if conditions else ""
     total = db.execute(
-        f"SELECT COUNT(*) FROM employees {where_clause}",
+        f"SELECT COUNT(*) FROM employees AS e {where_clause}",
         parameters,
     ).fetchone()[0]
     page_count = max(1, (total + PAGE_SIZE - 1) // PAGE_SIZE)
     # Clamp out-of-range requests so pagination always renders a valid page.
     page = min(page, page_count)
-    employees = db.execute(
-        f"""
-        SELECT id, first_name, last_name, title, department, email, phone
-        FROM employees
-        {where_clause}
-        ORDER BY last_name COLLATE NOCASE, first_name COLLATE NOCASE, id
-        LIMIT ? OFFSET ?
-        """,
-        [*parameters, PAGE_SIZE, (page - 1) * PAGE_SIZE],
-    ).fetchall()
+    if full_access:
+        employees = db.execute(
+            f"""
+            SELECT e.id, e.first_name, e.last_name, e.title, e.department,
+                   e.email, e.phone, p.notes
+            FROM employees AS e
+            LEFT JOIN account_profiles AS p ON p.employee_id = e.id
+            {where_clause}
+            ORDER BY e.last_name COLLATE NOCASE, e.first_name COLLATE NOCASE, e.id
+            LIMIT ? OFFSET ?
+            """,
+            [*parameters, PAGE_SIZE, (page - 1) * PAGE_SIZE],
+        ).fetchall()
+        employee_ids = [person["id"] for person in employees]
+        files_by_employee = {}
+        if employee_ids:
+            placeholders = ", ".join("?" for _ in employee_ids)
+            uploads = db.execute(
+                f"""
+                SELECT id, employee_id, original_filename
+                FROM account_uploads
+                WHERE employee_id IN ({placeholders})
+                ORDER BY id DESC
+                """,
+                employee_ids,
+            ).fetchall()
+            for upload in uploads:
+                files_by_employee.setdefault(upload["employee_id"], []).append(upload)
+    else:
+        employees = db.execute(
+            f"""
+            SELECT e.id, e.first_name, e.last_name, e.department, e.email
+            FROM employees AS e
+            {where_clause}
+            ORDER BY e.last_name COLLATE NOCASE, e.first_name COLLATE NOCASE, e.id
+            LIMIT ? OFFSET ?
+            """,
+            [*parameters, PAGE_SIZE, (page - 1) * PAGE_SIZE],
+        ).fetchall()
+        files_by_employee = {}
     departments = db.execute(
         """
         SELECT DISTINCT department FROM employees
@@ -217,6 +249,8 @@ def directory():
         "directory.html",
         employee=employee,
         employees=employees,
+        files_by_employee=files_by_employee,
+        directory_full_access=full_access,
         departments=departments,
         search=search,
         department_filter=department_filter,

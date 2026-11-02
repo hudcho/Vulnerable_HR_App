@@ -35,23 +35,35 @@
         <thead>
             <tr>
                 <th>Name</th>
-                <th>Title</th>
                 <th>Department</th>
                 <th>Email</th>
+                {% if directory_full_access %}
+                <th>Title</th>
                 <th>Phone</th>
+                <th>Notes</th>
+                <th>Files</th>
+                {% endif %}
             </tr>
         </thead>
         <tbody>
             {% for person in employees %}
             <tr>
                 <td data-label="Name"><a class="person-link" href="{{ url_for('profile', employee_id=person.id) }}">{{ person.first_name or '' }} {{ person.last_name or '' }}</a></td>
-                <td data-label="Title">{{ person.title or '—' }}</td>
                 <td data-label="Department">{{ person.department or '—' }}</td>
                 <td data-label="Email">{% if person.email %}<a href="mailto:{{ person.email }}">{{ person.email }}</a>{% else %}—{% endif %}</td>
+                {% if directory_full_access %}
+                <td data-label="Title">{{ person.title or '—' }}</td>
                 <td data-label="Phone">{{ person.phone|phone or '—' }}</td>
+                <td data-label="Notes">{{ person.notes or '—' }}</td>
+                <td data-label="Files">
+                    {% for upload in files_by_employee.get(person.id, []) %}
+                    <a href="{{ url_for('download_account_upload', upload_id=upload.id) }}">{{ upload.original_filename }}</a>{% if not loop.last %}<br>{% endif %}
+                    {% else %}—{% endfor %}
+                </td>
+                {% endif %}
             </tr>
             {% else %}
-            <tr><td class="empty-state" colspan="5">No employees match these filters.</td></tr>
+            <tr><td class="empty-state" colspan="{% if directory_full_access %}7{% else %}3{% endif %}">No employees match these filters.</td></tr>
             {% endfor %}
         </tbody>
     </table>
