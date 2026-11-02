@@ -36,6 +36,11 @@ app.config["UPLOAD_FOLDER"] = str(config.UPLOAD_FOLDER)
 app.config["MAX_CONTENT_LENGTH"] = config.MAX_CONTENT_LENGTH
 PAGE_SIZE = 50
 ALLOWED_UPLOAD_EXTENSIONS = {".jpeg", ".jpg", ".pdf", ".png", ".txt"}
+DEPARTMENT_ROLES = {
+    "human resources": "hr",
+    "corporate administration": "admin",
+    "enterprise it services": "admin",
+}
 
 
 def format_phone(phone):
@@ -96,12 +101,23 @@ def login_required(view):
 def get_logged_in_employee():
     return get_db().execute(
         """
-        SELECT id, first_name, last_name
+        SELECT id, first_name, last_name, department
         FROM employees
         WHERE id = ?
         """,
         (session["employee_id"],),
     ).fetchone()
+
+
+def get_role(employee):
+    """Derive authorization from the existing department field."""
+    department = (employee["department"] or "").strip().casefold()
+    return DEPARTMENT_ROLES.get(department, "user")
+
+
+def has_full_access(employee):
+    """Return whether the employee's department grants full-view permissions."""
+    return get_role(employee) in {"hr", "admin"}
 
 
 @app.route("/", methods=("GET", "POST"))
