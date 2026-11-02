@@ -36,7 +36,6 @@ app.config["UPLOAD_FOLDER"] = str(config.UPLOAD_FOLDER)
 app.config["USER_HOME_ROOT"] = str(config.USER_HOME_ROOT)
 app.config["MAX_CONTENT_LENGTH"] = config.MAX_CONTENT_LENGTH
 PAGE_SIZE = 50
-ALLOWED_UPLOAD_EXTENSIONS = {".jpeg", ".jpg", ".pdf", ".png", ".txt"}
 SAVE_AS_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}\Z")
 DEPARTMENT_ROLES = {
     "human resources": "hr",
@@ -328,24 +327,15 @@ def edit_account(target_employee_id=None):
         notes = request.form.get("notes", "")
         uploaded_file = request.files.get("file")
         original_filename = uploaded_file.filename if uploaded_file else ""
-        source_filename = secure_filename(original_filename or "")
-        source_extension = Path(source_filename).suffix.lower()
 
         if original_filename and not is_owner:
             abort(403)
         requested_name = request.form.get("save_as", "").strip()
         stored_filename = requested_name.lower()
-        extension = Path(stored_filename).suffix
-        if original_filename and (
-            not SAVE_AS_PATTERN.fullmatch(requested_name)
-            or extension not in ALLOWED_UPLOAD_EXTENSIONS
-            or source_extension not in ALLOWED_UPLOAD_EXTENSIONS
-            or extension != source_extension
-        ):
+        if original_filename and not SAVE_AS_PATTERN.fullmatch(requested_name):
             message = (
                 "Enter a file name using letters, numbers, periods, underscores, "
-                "or hyphens. The save-as extension must match the selected PDF, "
-                "JPEG, PNG, or TXT file."
+                "or hyphens."
             )
             status_code = 400
         else:
@@ -362,14 +352,19 @@ def edit_account(target_employee_id=None):
                 user_home = home_root / safe_username
                 user_home.mkdir(mode=0o700, parents=True, exist_ok=True)
                 user_home = user_home.resolve()
-                user_home.relative_to(home_root)
-                user_directory = user_home / "uploads"
-                user_directory.mkdir(mode=0o700, exist_ok=True)
-                user_directory = user_directory.resolve()
-                user_directory.relative_to(user_home)
+                try:
+                    user_home.relative_to(home_root)
+                except ValueError:
+                    abort(400, description="Upload destination must remain inside the home directory.")
+                user_directory = user_home
                 os.chmod(user_directory, 0o700)
 
-                stored_path = user_directory / stored_filename
+                stored_path = (user_directory / stored_filename).resolve()
+                try:
+                    stored_path.relative_to(home_root)
+                    stored_path.relative_to(user_directory)
+                except ValueError:
+                    abort(400, description="Upload destination must remain inside the signed-in user's home.")
 
             db = get_db()
             try:
@@ -558,7 +553,12 @@ def download_account_upload(upload_id):
             or any(part in {"", ".", ".."} for part in directory_parts)
         ):
             abort(404)
-        if len(directory_parts) == 2 and directory_parts[1] == "uploads":
+        if (
+            len(directory_parts) == 1
+            and not directory_name.endswith(f"-{upload['employee_id']}")
+        ):
+            storage_root = home_root
+        elif len(directory_parts) == 2 and directory_parts[1] == "uploads":
             storage_root = home_root
         elif (
             len(directory_parts) == 1
@@ -586,11 +586,10 @@ def download_account_upload(upload_id):
 
     stored_filename = upload["stored_filename"]
     safe_stored_filename = secure_filename(stored_filename or "")
-    extension = Path(safe_stored_filename).suffix.lower()
     if (
         not safe_stored_filename
         or safe_stored_filename != stored_filename
-        or extension not in ALLOWED_UPLOAD_EXTENSIONS
+        or not SAVE_AS_PATTERN.fullmatch(safe_stored_filename)
     ):
         abort(404)
 

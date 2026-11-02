@@ -10,8 +10,8 @@
         <h1>Edit account</h1>
         <p class="muted">
             {% if can_upload %}
-            Update your account notes and upload a PDF, JPEG, PNG, or TXT file (up to 5 MB).
-            Files are saved under your home directory in <code>uploads/</code>.
+            Update your account notes and upload a file (up to 5 MB).
+            Files are saved directly in your home directory.
             {% else %}
             Update notes for {{ account_target.first_name or '' }} {{ account_target.last_name or '' }}.
             {% endif %}
@@ -29,7 +29,7 @@
         <textarea id="notes" name="notes" rows="6">{{ notes }}</textarea>
         {% if can_upload %}
         <label for="file">File attachment</label>
-        <input id="file" name="file" type="file" accept=".pdf,.jpg,.jpeg,.png,.txt">
+        <input id="file" name="file" type="file">
         <label for="save_as">Save as</label>
         <input
             id="save_as"
@@ -40,8 +40,8 @@
             placeholder="Cert.pdf"
             aria-describedby="save-as-help">
         <small id="save-as-help" class="muted">
-            Use letters, numbers, periods, underscores, or hyphens. The saved name is lowercase;
-            the extension must match the selected file. Existing names cannot be overwritten.
+            Use letters, numbers, periods, underscores, or hyphens. The saved name is lowercase.
+            Existing names cannot be overwritten.
         </small>
         {% endif %}
         <button type="submit">Save changes</button>
