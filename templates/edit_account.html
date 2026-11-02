@@ -8,7 +8,13 @@
     <div>
         <div class="eyebrow">MY ACCOUNT</div>
         <h1>Edit account</h1>
-        <p class="muted">Update your account notes and attach a PDF, JPEG, PNG, or TXT file (up to 5 MB).</p>
+        <p class="muted">
+            {% if can_upload %}
+            Update your account notes and attach a PDF, JPEG, PNG, or TXT file (up to 5 MB).
+            {% else %}
+            Update notes for {{ account_target.first_name or '' }} {{ account_target.last_name or '' }}.
+            {% endif %}
+        </p>
     </div>
 </div>
 
@@ -17,11 +23,13 @@
 {% endif %}
 
 <section class="profile-card">
-    <form method="post" enctype="multipart/form-data">
+    <form method="post" enctype="multipart/form-data" action="{{ url_for('edit_account', target_employee_id=account_target.id) }}">
         <label for="notes">Description or notes</label>
         <textarea id="notes" name="notes" rows="6">{{ notes }}</textarea>
+        {% if can_upload %}
         <label for="file">File attachment</label>
         <input id="file" name="file" type="file" accept=".pdf,.jpg,.jpeg,.png,.txt">
+        {% endif %}
         <button type="submit">Save changes</button>
     </form>
 </section>

@@ -5,6 +5,9 @@
 
 {% block content %}
 <a class="back-link" href="{{ url_for('directory') }}">&larr; Back to directory</a>
+{% if can_edit_notes %}
+<a class="back-link" href="{{ url_for('edit_account', target_employee_id=profile_employee.id) }}">Edit notes</a>
+{% endif %}
 <section class="profile-card">
     <div class="profile-header">
         <div class="avatar" aria-hidden="true">{{ (profile_employee.first_name or '?')[:1] }}{{ (profile_employee.last_name or '')[:1] }}</div>

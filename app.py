@@ -261,23 +261,36 @@ def directory():
 
 
 @app.route("/account", methods=("GET", "POST"))
+@app.route("/account/<int:target_employee_id>", methods=("GET", "POST"))
 @login_required
-def edit_account():
-    """Save account notes and a validated attachment for the logged-in user."""
+def edit_account(target_employee_id=None):
+    """Edit own notes and uploads, or let privileged users edit others' notes."""
     employee = get_logged_in_employee()
     if employee is None:
         session.clear()
         return redirect(url_for("login"))
 
-    username = session.get("username")
-    safe_username = secure_filename(username or "")
-    if not safe_username:
-        # Older sessions predate storing the username and must sign in again.
-        session.clear()
-        return redirect(url_for("login"))
+    if target_employee_id is None:
+        target_employee_id = employee["id"]
+    is_owner = target_employee_id == employee["id"]
+    full_access = has_full_access(employee)
+    if not is_owner and not full_access:
+        abort(403)
+
+    account_target = get_db().execute(
+        "SELECT id, first_name, last_name FROM employees WHERE id = ?",
+        (target_employee_id,),
+    ).fetchone()
+    if account_target is None:
+        abort(404)
 
     message = None
     status_code = 200
+    profile = get_db().execute(
+        "SELECT notes FROM account_profiles WHERE employee_id = ?",
+        (target_employee_id,),
+    ).fetchone()
+    notes = profile["notes"] if profile is not None else ""
     if request.method == "POST":
         notes = request.form.get("notes", "")
         uploaded_file = request.files.get("file")
@@ -285,16 +298,24 @@ def edit_account():
         safe_filename = secure_filename(original_filename or "")
         extension = Path(safe_filename).suffix.lower() if safe_filename else ""
 
+        if original_filename and not is_owner:
+            abort(403)
         if original_filename and (not safe_filename or extension not in ALLOWED_UPLOAD_EXTENSIONS):
             message = "Choose a file with an allowed extension: PDF, JPEG, PNG, or TXT."
             status_code = 400
         else:
             stored_path = None
+            user_directory = None
             if safe_filename:
+                username = session.get("username")
+                safe_username = secure_filename(username or "")
+                if not safe_username:
+                    session.clear()
+                    return redirect(url_for("login"))
                 # Both path components are generated or server-derived, never
                 # taken as a storage path from the incoming request.
                 upload_root = Path(app.config["UPLOAD_FOLDER"]).resolve()
-                user_directory = upload_root / f"{safe_username}-{employee['id']}"
+                user_directory = upload_root / f"{safe_username}-{target_employee_id}"
                 user_directory.mkdir(mode=0o700, parents=True, exist_ok=True)
                 user_directory = user_directory.resolve()
                 # Check resolved containment before changing permissions or writing.
@@ -323,7 +344,7 @@ def edit_account():
                     VALUES (?, ?)
                     ON CONFLICT(employee_id) DO UPDATE SET notes = excluded.notes
                     """,
-                    (employee["id"], notes),
+                    (target_employee_id, notes),
                 )
                 if stored_path is not None:
                     db.execute(
@@ -333,7 +354,7 @@ def edit_account():
                         VALUES (?, ?, ?, ?)
                         """,
                         (
-                            employee["id"],
+                            target_employee_id,
                             original_filename,
                             stored_path.name,
                             user_directory.name,
@@ -347,10 +368,6 @@ def edit_account():
                 raise
             message = "Your account changes have been saved."
 
-    profile = get_db().execute(
-        "SELECT notes FROM account_profiles WHERE employee_id = ?",
-        (employee["id"],),
-    ).fetchone()
     files = get_db().execute(
         """
         SELECT original_filename, created_at
@@ -358,13 +375,13 @@ def edit_account():
         WHERE employee_id = ?
         ORDER BY id DESC
         """,
-        (employee["id"],),
+        (target_employee_id,),
     ).fetchall()
-    if request.method == "GET" or message != "Your account changes have been saved.":
-        notes = profile["notes"] if profile is not None else ""
     return render_template(
         "edit_account.html",
         employee=employee,
+        account_target=account_target,
+        can_upload=is_owner,
         message=message,
         notes=notes,
         files=files,
@@ -424,6 +441,7 @@ def profile(employee_id):
         employee=employee,
         profile_employee=profile_employee,
         full_profile_access=full_access,
+        can_edit_notes=full_access,
         account_notes=account_notes,
         uploads=uploads,
     )
