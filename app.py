@@ -2,15 +2,19 @@
 
 The app reads configuration from config.py and employee/login records from the
 SQLite database created by seed.py. Templates are rendered server-side; only
-the login route queries credentials, while directory and profile routes query
-employees.
+the login route queries credentials, while directory, profile, and account
+routes use employee-owned data.
 """
 
+import os
+import shutil
 import sqlite3
 from functools import wraps
 from pathlib import Path
+from uuid import uuid4
 
 from flask import Flask, abort, g, redirect, render_template, request, session, url_for
+from werkzeug.utils import secure_filename
 
 import config
 
@@ -18,7 +22,10 @@ import config
 app = Flask(__name__)
 app.config["SECRET_KEY"] = config.SECRET_KEY
 app.config["DATABASE"] = str(config.DATABASE)
+app.config["UPLOAD_FOLDER"] = str(config.UPLOAD_FOLDER)
+app.config["MAX_CONTENT_LENGTH"] = config.MAX_CONTENT_LENGTH
 PAGE_SIZE = 50
+ALLOWED_UPLOAD_EXTENSIONS = {".jpeg", ".jpg", ".pdf", ".png", ".txt"}
 
 
 def format_phone(phone):
@@ -90,7 +97,7 @@ def login():
         password = request.form.get("password", "")
         credential = get_db().execute(
             """
-            SELECT employee_id, password
+            SELECT employee_id, username, password
             FROM credentials
             WHERE username = ?
             """,
@@ -99,6 +106,7 @@ def login():
         if credential and verify_password(credential["password"], password):
             session.clear()
             session["employee_id"] = credential["employee_id"]
+            session["username"] = credential["username"]
             return redirect(url_for("directory"))
         error = "Invalid username or password"
     return render_template("login.html", error=error)
@@ -189,41 +197,107 @@ def directory():
 @app.route("/account", methods=("GET", "POST"))
 @login_required
 def edit_account():
-    """Save and display the logged-in employee's account notes."""
+    """Save account notes and a validated attachment for the logged-in user."""
     employee = get_logged_in_employee()
     if employee is None:
         session.clear()
         return redirect(url_for("login"))
 
+    username = session.get("username")
+    safe_username = secure_filename(username or "")
+    if not safe_username:
+        # Older sessions predate storing the username and must sign in again.
+        session.clear()
+        return redirect(url_for("login"))
+
     message = None
+    status_code = 200
     if request.method == "POST":
         notes = request.form.get("notes", "")
-        get_db().execute(
-            """
-            INSERT INTO account_profiles (employee_id, notes)
-            VALUES (?, ?)
-            ON CONFLICT(employee_id) DO UPDATE SET notes = excluded.notes
-            """,
-            (employee["id"], notes),
-        )
-        get_db().commit()
-        message = "Your account notes have been saved."
-    else:
-        notes = ""
+        uploaded_file = request.files.get("file")
+        original_filename = uploaded_file.filename if uploaded_file else ""
+        safe_filename = secure_filename(original_filename or "")
+        extension = Path(safe_filename).suffix.lower() if safe_filename else ""
+
+        if original_filename and (not safe_filename or extension not in ALLOWED_UPLOAD_EXTENSIONS):
+            message = "Choose a file with an allowed extension: PDF, JPEG, PNG, or TXT."
+            status_code = 400
+        else:
+            stored_path = None
+            if safe_filename:
+                # Both path components are generated or server-derived, never
+                # taken as a storage path from the incoming request.
+                upload_root = Path(app.config["UPLOAD_FOLDER"]).resolve()
+                user_directory = upload_root / f"{safe_username}-{employee['id']}"
+                user_directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+                user_directory = user_directory.resolve()
+                # Check resolved containment before changing permissions or writing.
+                user_directory.relative_to(upload_root)
+                os.chmod(user_directory, 0o700)
+
+                stored_filename = f"{uuid4().hex}{extension}"
+                stored_path = user_directory / stored_filename
+                file_descriptor = os.open(
+                    stored_path,
+                    os.O_WRONLY | os.O_CREAT | os.O_EXCL,
+                    0o600,
+                )
+                try:
+                    with os.fdopen(file_descriptor, "wb") as destination:
+                        shutil.copyfileobj(uploaded_file.stream, destination)
+                except OSError:
+                    stored_path.unlink(missing_ok=True)
+                    raise
+
+            db = get_db()
+            try:
+                db.execute(
+                    """
+                    INSERT INTO account_profiles (employee_id, notes)
+                    VALUES (?, ?)
+                    ON CONFLICT(employee_id) DO UPDATE SET notes = excluded.notes
+                    """,
+                    (employee["id"], notes),
+                )
+                if stored_path is not None:
+                    db.execute(
+                        """
+                        INSERT INTO account_uploads
+                            (employee_id, original_filename, stored_filename)
+                        VALUES (?, ?, ?)
+                        """,
+                        (employee["id"], original_filename, stored_path.name),
+                    )
+                db.commit()
+            except sqlite3.Error:
+                db.rollback()
+                if stored_path is not None:
+                    stored_path.unlink(missing_ok=True)
+                raise
+            message = "Your account changes have been saved."
 
     profile = get_db().execute(
         "SELECT notes FROM account_profiles WHERE employee_id = ?",
         (employee["id"],),
     ).fetchone()
-    if request.method == "GET" and profile is not None:
-        notes = profile["notes"] or ""
-
+    files = get_db().execute(
+        """
+        SELECT original_filename, created_at
+        FROM account_uploads
+        WHERE employee_id = ?
+        ORDER BY id DESC
+        """,
+        (employee["id"],),
+    ).fetchall()
+    if request.method == "GET" or message != "Your account changes have been saved.":
+        notes = profile["notes"] if profile is not None else ""
     return render_template(
         "edit_account.html",
         employee=employee,
         message=message,
         notes=notes,
-    )
+        files=files,
+    ), status_code
 
 
 @app.route("/user/<int:employee_id>")

@@ -8,7 +8,7 @@
     <div>
         <div class="eyebrow">MY ACCOUNT</div>
         <h1>Edit account</h1>
-        <p class="muted">Update your account notes and attach a file.</p>
+        <p class="muted">Update your account notes and attach a PDF, JPEG, PNG, or TXT file (up to 5 MB).</p>
     </div>
 </div>
 
@@ -21,8 +21,19 @@
         <label for="notes">Description or notes</label>
         <textarea id="notes" name="notes" rows="6">{{ notes }}</textarea>
         <label for="file">File attachment</label>
-        <input id="file" name="file" type="file">
+        <input id="file" name="file" type="file" accept=".pdf,.jpg,.jpeg,.png,.txt">
         <button type="submit">Save changes</button>
     </form>
 </section>
+
+{% if files %}
+<section class="profile-card account-files">
+    <h2>Uploaded files</h2>
+    <ul>
+        {% for file in files %}
+        <li>{{ file.original_filename }} <span class="muted">({{ file.created_at }})</span></li>
+        {% endfor %}
+    </ul>
+</section>
+{% endif %}
 {% endblock %}

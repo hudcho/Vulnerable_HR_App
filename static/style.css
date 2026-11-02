@@ -309,6 +309,10 @@ tbody tr:hover {
     padding: 30px;
 }
 
+.account-files {
+    margin-top: 20px;
+}
+
 .profile-header {
     padding-bottom: 25px;
     display: flex;
