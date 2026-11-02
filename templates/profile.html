@@ -5,9 +5,6 @@
 
 {% block content %}
 <a class="back-link" href="{{ url_for('directory') }}">&larr; Back to directory</a>
-{% if can_edit_notes %}
-<a class="back-link" href="{{ url_for('edit_account', target_employee_id=profile_employee.id) }}">Edit notes</a>
-{% endif %}
 <section class="profile-card">
     <div class="profile-header">
         <div class="avatar" aria-hidden="true">{{ (profile_employee.first_name or '?')[:1] }}{{ (profile_employee.last_name or '')[:1] }}</div>
@@ -16,6 +13,13 @@
             <h1>{{ profile_employee.first_name or '' }} {{ profile_employee.last_name or '' }}</h1>
             <p class="muted">{{ profile_employee.title or 'Title not listed' }}</p>
         </div>
+        {% if own_profile %}
+        {% if edit_mode %}
+        <a class="profile-edit-toggle" href="{{ url_for('profile', employee_id=profile_employee.id) }}">Done</a>
+        {% else %}
+        <a class="profile-edit-toggle" href="{{ url_for('profile', employee_id=profile_employee.id, edit=1) }}" aria-label="Edit profile" title="Edit profile">&#9881;</a>
+        {% endif %}
+        {% endif %}
     </div>
     {% if full_profile_access %}
     <div class="profile-grid">
@@ -53,7 +57,14 @@
 {% if full_profile_access %}
 <section class="profile-card profile-shared-content">
     <h2>Notes</h2>
-    {% if account_notes %}
+    {% if edit_mode %}
+    <form class="profile-note-form" method="post" action="{{ url_for('edit_account', target_employee_id=profile_employee.id) }}">
+        <input type="hidden" name="return_to_profile" value="1">
+        <label for="profile-notes">Add Note</label>
+        <textarea id="profile-notes" name="notes" rows="6">{{ account_notes or '' }}</textarea>
+        <button type="submit">Add Note</button>
+    </form>
+    {% elif account_notes %}
     <div class="account-notes">{{ account_notes }}</div>
     {% else %}
     <p class="muted">No notes have been added.</p>
@@ -64,6 +75,22 @@
 {% if full_profile_access %}
 <section class="profile-card profile-shared-content">
     <h2>Files</h2>
+    {% if edit_mode %}
+    <form class="profile-upload-form" method="post" enctype="multipart/form-data" action="{{ url_for('edit_account', target_employee_id=profile_employee.id) }}">
+        <input type="hidden" name="return_to_profile" value="1">
+        <label for="profile-file">Add File</label>
+        <input id="profile-file" name="file" type="file" required>
+        <label for="profile-save-as">Save as</label>
+        <input
+            id="profile-save-as"
+            name="save_as"
+            type="text"
+            maxlength="100"
+            pattern="[A-Za-z0-9][A-Za-z0-9._-]{0,99}"
+            placeholder="Cert.pdf">
+        <button type="submit">Add File</button>
+    </form>
+    {% endif %}
     {% if uploads %}
     <ul class="account-file-list">
         {% for upload in uploads %}

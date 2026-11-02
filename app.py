@@ -328,7 +328,8 @@ def edit_account(target_employee_id=None):
     ).fetchone()
     notes = profile["notes"] if profile is not None else ""
     if request.method == "POST":
-        notes = request.form.get("notes", "")
+        notes_submitted = "notes" in request.form
+        notes = request.form.get("notes", notes)
         uploaded_file = request.files.get("file")
         original_filename = uploaded_file.filename if uploaded_file else ""
 
@@ -398,14 +399,15 @@ def edit_account(target_employee_id=None):
                         stored_path.unlink(missing_ok=True)
                         raise
 
-                db.execute(
-                    """
-                    INSERT INTO account_profiles (employee_id, notes)
-                    VALUES (?, ?)
-                    ON CONFLICT(employee_id) DO UPDATE SET notes = excluded.notes
-                    """,
-                    (target_employee_id, notes),
-                )
+                if notes_submitted:
+                    db.execute(
+                        """
+                        INSERT INTO account_profiles (employee_id, notes)
+                        VALUES (?, ?)
+                        ON CONFLICT(employee_id) DO UPDATE SET notes = excluded.notes
+                        """,
+                        (target_employee_id, notes),
+                    )
                 if stored_path is not None:
                     db.execute(
                         """
@@ -432,6 +434,10 @@ def edit_account(target_employee_id=None):
                 raise
             if status_code == 200:
                 message = "Your account changes have been saved."
+                if request.form.get("return_to_profile") == "1":
+                    return redirect(
+                        url_for("profile", employee_id=target_employee_id, edit=1)
+                    )
 
     files = get_db().execute(
         """
@@ -491,6 +497,8 @@ def profile(employee_id):
         abort(404)
     account_notes = None
     uploads = []
+    own_profile = employee["id"] == employee_id
+    edit_mode = own_profile and request.args.get("edit") == "1"
     if full_access:
         account_profile = get_db().execute(
             "SELECT notes FROM account_profiles WHERE employee_id = ?",
@@ -513,6 +521,8 @@ def profile(employee_id):
         full_profile_access=full_access,
         can_edit_notes=full_access,
         can_manage_uploads=full_access,
+        own_profile=own_profile,
+        edit_mode=edit_mode,
         account_notes=account_notes,
         uploads=uploads,
     )

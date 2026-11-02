@@ -481,6 +481,50 @@ tbody tr:hover {
     margin-bottom: 0;
 }
 
+.profile-edit-toggle {
+    width: 40px;
+    height: 40px;
+    margin-left: auto;
+    display: grid;
+    place-items: center;
+    border: 1px solid var(--line);
+    border-radius: 50%;
+    color: var(--blue);
+    font-size: 23px;
+    line-height: 1;
+}
+
+.profile-edit-toggle:hover,
+.profile-edit-toggle:focus-visible {
+    background: #edf3f8;
+    text-decoration: none;
+}
+
+.profile-note-form textarea {
+    width: 100%;
+    min-height: 130px;
+    padding: 10px 12px;
+    border: 1px solid #cbd6df;
+    border-radius: 5px;
+    color: var(--ink);
+    font: inherit;
+    resize: vertical;
+}
+
+.profile-note-form button,
+.profile-upload-form button {
+    margin-top: 12px;
+}
+
+.profile-upload-form {
+    max-width: 520px;
+    margin-bottom: 22px;
+}
+
+.profile-upload-form input {
+    margin-bottom: 14px;
+}
+
 .avatar {
     width: 62px;
     height: 62px;

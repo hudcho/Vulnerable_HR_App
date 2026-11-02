@@ -23,7 +23,7 @@
                 <span class="user-menu-chevron" aria-hidden="true"></span>
             </summary>
             <div class="user-menu-dropdown">
-                <a href="{{ url_for('edit_account') }}">Edit Account</a>
+                <a href="{{ url_for('profile', employee_id=employee.id) }}">Profile</a>
                 <a href="{{ url_for('logout') }}">Log out</a>
             </div>
         </details>
