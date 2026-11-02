@@ -309,6 +309,28 @@ tbody tr:hover {
     padding: 30px;
 }
 
+.profile-shared-content {
+    margin-top: 20px;
+}
+
+.account-notes {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.account-file-list {
+    margin: 0;
+    padding-left: 20px;
+}
+
+.account-file-list li + li {
+    margin-top: 10px;
+}
+
+.account-file-list .muted {
+    margin-left: 8px;
+}
+
 .account-files {
     margin-top: 20px;
 }

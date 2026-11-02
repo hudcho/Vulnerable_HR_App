@@ -3,7 +3,7 @@
 The app reads configuration from config.py and employee/login records from the
 SQLite database created by seed.py. Templates are rendered server-side; only
 the login route queries credentials, while directory, profile, and account
-routes use employee-owned data.
+routes use employee-owned data and account-related tables.
 """
 
 import os
@@ -13,7 +13,17 @@ from functools import wraps
 from pathlib import Path
 from uuid import uuid4
 
-from flask import Flask, abort, g, redirect, render_template, request, session, url_for
+from flask import (
+    Flask,
+    abort,
+    g,
+    redirect,
+    render_template,
+    request,
+    send_file,
+    session,
+    url_for,
+)
 from werkzeug.utils import secure_filename
 
 import config
@@ -52,6 +62,12 @@ def get_db():
         # Create new tables for existing databases without requiring a reset.
         schema_path = Path(__file__).with_name("schema.sql")
         g.db.executescript(schema_path.read_text(encoding="utf-8"))
+        upload_columns = {
+            row["name"] for row in g.db.execute("PRAGMA table_info(account_uploads)")
+        }
+        if "storage_directory" not in upload_columns:
+            g.db.execute("ALTER TABLE account_uploads ADD COLUMN storage_directory TEXT")
+            g.db.commit()
     return g.db
 
 
@@ -263,10 +279,15 @@ def edit_account():
                     db.execute(
                         """
                         INSERT INTO account_uploads
-                            (employee_id, original_filename, stored_filename)
-                        VALUES (?, ?, ?)
+                            (employee_id, original_filename, stored_filename, storage_directory)
+                        VALUES (?, ?, ?, ?)
                         """,
-                        (employee["id"], original_filename, stored_path.name),
+                        (
+                            employee["id"],
+                            original_filename,
+                            stored_path.name,
+                            user_directory.name,
+                        ),
                     )
                 db.commit()
             except sqlite3.Error:
@@ -303,7 +324,7 @@ def edit_account():
 @app.route("/user/<int:employee_id>")
 @login_required
 def profile(employee_id):
-    """Show an employee profile without accessing credential data."""
+    """Show an employee profile, notes, and uploaded files."""
     employee = get_logged_in_employee()
     if employee is None:
         session.clear()
@@ -320,10 +341,89 @@ def profile(employee_id):
     ).fetchone()
     if profile_employee is None:
         abort(404)
+    account_profile = get_db().execute(
+        "SELECT notes FROM account_profiles WHERE employee_id = ?",
+        (employee_id,),
+    ).fetchone()
+    uploads = get_db().execute(
+        """
+        SELECT id, original_filename, created_at
+        FROM account_uploads
+        WHERE employee_id = ?
+        ORDER BY id DESC
+        """,
+        (employee_id,),
+    ).fetchall()
     return render_template(
         "profile.html",
         employee=employee,
         profile_employee=profile_employee,
+        account_notes=account_profile["notes"] if account_profile else None,
+        uploads=uploads,
+    )
+
+
+@app.route("/account-uploads/<int:upload_id>")
+@login_required
+def download_account_upload(upload_id):
+    """Send an authenticated user's selected employee attachment as a download."""
+    employee = get_logged_in_employee()
+    if employee is None:
+        session.clear()
+        return redirect(url_for("login"))
+
+    upload = get_db().execute(
+        """
+        SELECT employee_id, original_filename, stored_filename, storage_directory
+        FROM account_uploads
+        WHERE id = ?
+        """,
+        (upload_id,),
+    ).fetchone()
+    if upload is None:
+        abort(404)
+
+    upload_root = Path(app.config["UPLOAD_FOLDER"]).resolve()
+    if upload["storage_directory"]:
+        directory_name = upload["storage_directory"]
+    else:
+        # Older upload rows predate the stored directory field. Their original
+        # directories were named with the employee ID as the final component.
+        legacy_directories = list(upload_root.glob(f"*-{upload['employee_id']}"))
+        if len(legacy_directories) != 1:
+            abort(404)
+        directory_name = legacy_directories[0].name
+
+    if Path(directory_name).name != directory_name:
+        abort(404)
+    user_directory = (upload_root / directory_name).resolve()
+    try:
+        user_directory.relative_to(upload_root)
+    except ValueError:
+        abort(404)
+
+    stored_filename = upload["stored_filename"]
+    safe_stored_filename = secure_filename(stored_filename or "")
+    extension = Path(safe_stored_filename).suffix.lower()
+    if (
+        not safe_stored_filename
+        or safe_stored_filename != stored_filename
+        or extension not in ALLOWED_UPLOAD_EXTENSIONS
+    ):
+        abort(404)
+
+    file_path = (user_directory / safe_stored_filename).resolve()
+    try:
+        file_path.relative_to(user_directory)
+    except ValueError:
+        abort(404)
+    if not file_path.is_file():
+        abort(404)
+    return send_file(
+        file_path,
+        as_attachment=True,
+        download_name=upload["original_filename"],
+        mimetype="application/octet-stream",
     )
 
 

@@ -1,4 +1,4 @@
-{# Contact profile for one employee; displayed fields come from employees only. #}
+{# Employee contact profile, notes, and uploaded files rendered by app.py. #}
 {% extends "base.html" %}
 
 {% block title %}{{ profile_employee.first_name or '' }} {{ profile_employee.last_name or '' }} | AVEN HR PORTAL{% endblock %}
@@ -33,5 +33,30 @@
             </dl>
         </div>
     </div>
+</section>
+
+<section class="profile-card profile-shared-content">
+    <h2>Notes</h2>
+    {% if account_notes %}
+    <div class="account-notes">{{ account_notes }}</div>
+    {% else %}
+    <p class="muted">No notes have been added.</p>
+    {% endif %}
+</section>
+
+<section class="profile-card profile-shared-content">
+    <h2>Files</h2>
+    {% if uploads %}
+    <ul class="account-file-list">
+        {% for upload in uploads %}
+        <li>
+            <a href="{{ url_for('download_account_upload', upload_id=upload.id) }}">{{ upload.original_filename }}</a>
+            <span class="muted">Uploaded {{ upload.created_at }}</span>
+        </li>
+        {% endfor %}
+    </ul>
+    {% else %}
+    <p class="muted">No files have been uploaded.</p>
+    {% endif %}
 </section>
 {% endblock %}

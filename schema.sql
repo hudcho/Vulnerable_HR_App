@@ -45,6 +45,7 @@ CREATE TABLE IF NOT EXISTS account_uploads (
     employee_id INTEGER NOT NULL,
     original_filename TEXT NOT NULL,
     stored_filename TEXT NOT NULL,
+    storage_directory TEXT,
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (employee_id) REFERENCES employees (id) ON DELETE CASCADE
 );
