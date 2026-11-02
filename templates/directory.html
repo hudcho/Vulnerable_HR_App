@@ -1,6 +1,17 @@
 {# Employee search results rendered from employees-only queries in app.py. #}
 {% extends "base.html" %}
 
+{% macro sortable_heading(column, label) %}
+{% set active = sort_column == column %}
+{% set next_direction = 'desc' if active and sort_direction == 'asc' else 'asc' %}
+<th aria-sort="{% if active %}{{ 'ascending' if sort_direction == 'asc' else 'descending' }}{% else %}none{% endif %}">
+    <a class="sort-link" href="{{ url_for('directory', q=search, department=department_filter, sort=column, direction=next_direction) }}" aria-label="Sort by {{ label }}{% if active %}, currently {{ sort_direction }}{% endif %}">
+        <span>{{ label }}</span>
+        <span class="sort-arrow" aria-hidden="true">{% if active %}{{ '↑' if sort_direction == 'asc' else '↓' }}{% else %}↕{% endif %}</span>
+    </a>
+</th>
+{% endmacro %}
+
 {% block title %}Directory | AVEN HR PORTAL{% endblock %}
 
 {% block content %}
@@ -18,6 +29,8 @@
         <label for="q">Search</label>
         <input id="q" name="q" type="search" value="{{ search }}" placeholder="Name, email, title...">
     </div>
+    <input type="hidden" name="sort" value="{{ sort_column }}">
+    <input type="hidden" name="direction" value="{{ sort_direction }}">
     <div>
         <label for="department">Department</label>
         <select id="department" name="department">
@@ -34,12 +47,12 @@
     <table>
         <thead>
             <tr>
-                <th>Name</th>
-                <th>Department</th>
-                <th>Email</th>
+                {{ sortable_heading('name', 'Name') }}
+                {{ sortable_heading('department', 'Department') }}
+                {{ sortable_heading('email', 'Email') }}
                 {% if directory_full_access %}
-                <th>Title</th>
-                <th>Phone</th>
+                {{ sortable_heading('title', 'Title') }}
+                {{ sortable_heading('phone', 'Phone') }}
                 {% endif %}
             </tr>
         </thead>
@@ -64,13 +77,13 @@
 {% if page_count > 1 %}
 <nav class="pagination" aria-label="Directory pages">
     {% if page > 1 %}
-    <a href="{{ url_for('directory', q=search, department=department_filter, page=page - 1) }}">Previous</a>
+    <a href="{{ url_for('directory', q=search, department=department_filter, page=page - 1, sort=sort_column, direction=sort_direction) }}">Previous</a>
     {% else %}
     <span class="disabled">Previous</span>
     {% endif %}
     <span>Page {{ page }} of {{ page_count }}</span>
     {% if page < page_count %}
-    <a href="{{ url_for('directory', q=search, department=department_filter, page=page + 1) }}">Next</a>
+    <a href="{{ url_for('directory', q=search, department=department_filter, page=page + 1, sort=sort_column, direction=sort_direction) }}">Next</a>
     {% else %}
     <span class="disabled">Next</span>
     {% endif %}

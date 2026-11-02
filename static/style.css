@@ -363,6 +363,25 @@ th {
     text-transform: uppercase;
 }
 
+.sort-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: inherit;
+}
+
+.sort-link:hover,
+.sort-link:focus-visible {
+    color: var(--blue);
+    text-decoration: none;
+}
+
+.sort-arrow {
+    color: var(--blue);
+    font-size: var(--font-size-base);
+    line-height: 1;
+}
+
 tbody tr:last-child td {
     border-bottom: 0;
 }

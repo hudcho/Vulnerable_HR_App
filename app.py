@@ -42,6 +42,13 @@ app.config["USER_HOME_ROOT"] = str(config.USER_HOME_ROOT)
 app.config["MAX_CONTENT_LENGTH"] = config.MAX_CONTENT_LENGTH
 PAGE_SIZE = 50
 SAVE_AS_PATTERN = re.compile(r"[A-Za-z0-9._/-]{0,99}\Z")
+DIRECTORY_SORTS = {
+    "name": ("e.last_name COLLATE NOCASE", "e.first_name COLLATE NOCASE"),
+    "department": ("e.department COLLATE NOCASE",),
+    "email": ("e.email COLLATE NOCASE",),
+    "title": ("e.title COLLATE NOCASE",),
+    "phone": ("e.phone COLLATE NOCASE",),
+}
 DEPARTMENT_ROLES = {
     "human resources": "hr",
     "corporate administration": "admin",
@@ -234,6 +241,14 @@ def directory():
     full_access = has_full_access(employee)
     search = request.args.get("q", "").strip()
     department_filter = request.args.get("department", "").strip()
+    sort_column = request.args.get("sort", "name")
+    if sort_column not in DIRECTORY_SORTS or (
+        not full_access and sort_column in {"title", "phone"}
+    ):
+        sort_column = "name"
+    sort_direction = request.args.get("direction", "asc").lower()
+    if sort_direction not in {"asc", "desc"}:
+        sort_direction = "asc"
     try:
         page = max(1, int(request.args.get("page", "1")))
     except ValueError:
@@ -261,6 +276,11 @@ def directory():
     # SQL fragments are built only from fixed column names; user input stays in
     # the bound parameters list for both the count and page queries.
     where_clause = f"WHERE {' AND '.join(conditions)}" if conditions else ""
+    order_by = ", ".join(
+        f"{column} {sort_direction.upper()}"
+        for column in DIRECTORY_SORTS[sort_column]
+    )
+    order_by += ", e.id ASC"
     total = db.execute(
         f"SELECT COUNT(*) FROM employees AS e {where_clause}",
         parameters,
@@ -275,7 +295,7 @@ def directory():
                    e.email, e.phone
             FROM employees AS e
             {where_clause}
-            ORDER BY e.last_name COLLATE NOCASE, e.first_name COLLATE NOCASE, e.id
+            ORDER BY {order_by}
             LIMIT ? OFFSET ?
             """,
             [*parameters, PAGE_SIZE, (page - 1) * PAGE_SIZE],
@@ -286,7 +306,7 @@ def directory():
             SELECT e.id, e.first_name, e.last_name, e.department, e.email
             FROM employees AS e
             {where_clause}
-            ORDER BY e.last_name COLLATE NOCASE, e.first_name COLLATE NOCASE, e.id
+            ORDER BY {order_by}
             LIMIT ? OFFSET ?
             """,
             [*parameters, PAGE_SIZE, (page - 1) * PAGE_SIZE],
@@ -309,6 +329,8 @@ def directory():
         page=page,
         page_count=page_count,
         total=total,
+        sort_column=sort_column,
+        sort_direction=sort_direction,
     )
 
 
