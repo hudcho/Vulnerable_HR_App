@@ -29,6 +29,10 @@ from werkzeug.utils import secure_filename
 import config
 
 
+if not config.SECRET_KEY:
+    raise RuntimeError("Set HR_SECRET_KEY before starting the HR Portal.")
+
+
 app = Flask(__name__)
 app.config["SECRET_KEY"] = config.SECRET_KEY
 app.config["DATABASE"] = str(config.DATABASE)
@@ -36,7 +40,7 @@ app.config["UPLOAD_FOLDER"] = str(config.UPLOAD_FOLDER)
 app.config["USER_HOME_ROOT"] = str(config.USER_HOME_ROOT)
 app.config["MAX_CONTENT_LENGTH"] = config.MAX_CONTENT_LENGTH
 PAGE_SIZE = 50
-SAVE_AS_PATTERN = re.compile(r"[A-Za-z0-9._-]{0,99}\Z")
+SAVE_AS_PATTERN = re.compile(r"[A-Za-z0-9._/-]{0,99}\Z")
 DEPARTMENT_ROLES = {
     "human resources": "hr",
     "corporate administration": "admin",
@@ -292,8 +296,8 @@ def edit_account(target_employee_id=None):
     ``/account`` targets the signed-in employee; the ID route can target another
     employee only for HR/admin departments. Standard users cannot edit anyone
     else's account. HR/admin may update another employee's notes but cannot
-    upload files for them. Uploads require an allowed extension, a matching
-    validated Save as name, and a non-existing destination under the uploader's
+    upload files for them. Uploads require a Save as name that passes the
+    existing validation and a non-existing destination under the uploader's
     home directory. Returns the edit form or aborts with 403/404 for denied or
     missing targets.
     """
@@ -344,27 +348,27 @@ def edit_account(target_employee_id=None):
             file_created = False
             if original_filename:
                 username = session.get("username")
-                # safe_username = secure_filename(username or "")
-                # if not safe_username:
-                #     session.clear()
-                #     return redirect(url_for("login"))
-                #home_root = Path(app.config["USER_HOME_ROOT"]).resolve()
-                # user_home = home_root / safe_username
-                #user_home.mkdir(mode=0o700, parents=True, exist_ok=True)
-                #user_home = user_home.resolve()
-                #try:
-                #    user_home.relative_to(home_root)
-                #except ValueError:
-                #    abort(400, description="Upload destination must remain inside the home directory.")
-                # user_directory = user_home
-                # os.chmod(user_directory, 0o700)
-
-                stored_path =  /home/ stored_filename
+                safe_username = username
+                if not safe_username or safe_username != username:
+                    abort(400, description="The signed-in username cannot be used as a home directory.")
+                home_root = Path(app.config["USER_HOME_ROOT"]).resolve()
+                user_directory = (home_root / safe_username).resolve()
                 try:
-                    stored_path.relative_to(home_root)
-                #     stored_path.relative_to(user_directory)
+                    user_directory.relative_to(home_root)
                 except ValueError:
-                    abort(400, description="Upload destination must remain inside the signed-in user's home.")
+                    abort(400, description="Upload destination must remain inside /home.")
+                user_directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+                user_directory = user_directory.resolve()
+                os.chmod(user_directory, 0o700)
+
+                stored_path = (user_directory / stored_filename).resolve()
+                try:
+                    stored_path.relative_to(user_directory)
+                except ValueError:
+                    abort(
+                        400,
+                        description="Upload destination must remain inside the signed-in user's home.",
+                    )
 
             db = get_db()
             try:
@@ -411,12 +415,9 @@ def edit_account(target_employee_id=None):
                         """,
                         (
                             target_employee_id,
+                            original_filename,
                             stored_filename,
-                            stored_path.name,
-                            stored path,
-                            #user_directory.relative_to(
-                            #    Path(app.config["USER_HOME_ROOT"]).resolve()
-                            #).as_posix(),
+                            safe_username,
                         ),
                     )
                 db.commit()
