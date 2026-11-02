@@ -33,3 +33,9 @@ CREATE TABLE IF NOT EXISTS credentials (
     otp_secret TEXT,
     FOREIGN KEY (employee_id) REFERENCES employees (id) ON DELETE CASCADE
 );
+
+CREATE TABLE IF NOT EXISTS account_profiles (
+    employee_id INTEGER PRIMARY KEY,
+    notes TEXT,
+    FOREIGN KEY (employee_id) REFERENCES employees (id) ON DELETE CASCADE
+);

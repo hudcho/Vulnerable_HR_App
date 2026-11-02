@@ -8,6 +8,7 @@ employees.
 
 import sqlite3
 from functools import wraps
+from pathlib import Path
 
 from flask import Flask, abort, g, redirect, render_template, request, session, url_for
 
@@ -40,6 +41,10 @@ def get_db():
     if "db" not in g:
         g.db = sqlite3.connect(app.config["DATABASE"])
         g.db.row_factory = sqlite3.Row
+        g.db.execute("PRAGMA foreign_keys = ON")
+        # Create new tables for existing databases without requiring a reset.
+        schema_path = Path(__file__).with_name("schema.sql")
+        g.db.executescript(schema_path.read_text(encoding="utf-8"))
     return g.db
 
 
@@ -184,7 +189,7 @@ def directory():
 @app.route("/account", methods=("GET", "POST"))
 @login_required
 def edit_account():
-    """Render the account-edit form and accept its initial POST submission."""
+    """Save and display the logged-in employee's account notes."""
     employee = get_logged_in_employee()
     if employee is None:
         session.clear()
@@ -192,12 +197,32 @@ def edit_account():
 
     message = None
     if request.method == "POST":
-        message = "Account editing is not configured yet."
+        notes = request.form.get("notes", "")
+        get_db().execute(
+            """
+            INSERT INTO account_profiles (employee_id, notes)
+            VALUES (?, ?)
+            ON CONFLICT(employee_id) DO UPDATE SET notes = excluded.notes
+            """,
+            (employee["id"], notes),
+        )
+        get_db().commit()
+        message = "Your account notes have been saved."
+    else:
+        notes = ""
+
+    profile = get_db().execute(
+        "SELECT notes FROM account_profiles WHERE employee_id = ?",
+        (employee["id"],),
+    ).fetchone()
+    if request.method == "GET" and profile is not None:
+        notes = profile["notes"] or ""
+
     return render_template(
         "edit_account.html",
         employee=employee,
         message=message,
-        notes="",
+        notes=notes,
     )
 
 

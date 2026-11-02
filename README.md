@@ -35,3 +35,5 @@ A small server-rendered employee directory built with Python 3, Flask, SQLite, a
 ## Data and access
 
 Employee profile data is stored in `employees`; login data is stored separately in `credentials`. The login route is the only application route that queries `credentials`. Directory search, filters, and employee profiles use only `employees`; directory search covers first name, last name, email, title, and department. Phone numbers containing ten digits are displayed as `(XXX)-XXX-XXXX`; other formats are left unchanged. The interface is branded AVEN HR PORTAL. Passwords and OTP secrets are stored as imported, and neither is shown in the UI.
+
+Signed-in users can save free-text notes on the Edit Account page. Notes are stored in the `account_profiles` table associated with the employee ID.
