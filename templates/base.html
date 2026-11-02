@@ -14,9 +14,12 @@
         <nav aria-label="Main navigation">
             <a href="{{ url_for('directory') }}">Directory</a>
             <a href="{{ url_for('edit_account') }}">Edit Account</a>
-            <span class="signed-in">{{ employee.first_name or '' }} {{ employee.last_name or '' }}</span>
             <a href="{{ url_for('logout') }}">Log out</a>
         </nav>
+        <div class="user-badge">
+            <span class="user-badge-label">SIGNED IN</span>
+            <span class="user-badge-name">{{ employee.first_name or '' }} {{ employee.last_name or '' }}</span>
+        </div>
     </header>
     {% endif %}
     <main class="{% if not employee %}login-main{% else %}page-main{% endif %}">

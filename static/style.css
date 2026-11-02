@@ -41,7 +41,7 @@ a:hover {
     padding: 0 6vw;
     display: flex;
     align-items: center;
-    justify-content: space-between;
+    gap: 28px;
     background: var(--navy);
     color: #fff;
 }
@@ -63,14 +63,35 @@ a:hover {
     display: flex;
     align-items: center;
     gap: 27px;
+    margin-left: auto;
 }
 
 .topbar nav a {
     color: #fff;
 }
 
-.signed-in {
-    color: #c6d4e1;
+.user-badge {
+    min-width: 150px;
+    padding: 6px 12px;
+    display: flex;
+    flex-direction: column;
+    border: 1px solid rgb(255 255 255 / 28%);
+    border-radius: 7px;
+    background: rgb(255 255 255 / 10%);
+    line-height: 1.25;
+}
+
+.user-badge-label {
+    color: #b8cce0;
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 1px;
+}
+
+.user-badge-name {
+    color: #fff;
+    font-size: 14px;
+    font-weight: 650;
 }
 
 .page-main {
@@ -399,7 +420,16 @@ dd {
         gap: 14px;
     }
 
-    .signed-in {
+    .topbar {
+        gap: 14px;
+    }
+
+    .user-badge {
+        min-width: auto;
+        padding: 6px 9px;
+    }
+
+    .user-badge-label {
         display: none;
     }
 
