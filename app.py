@@ -435,7 +435,7 @@ def edit_account(target_employee_id=None):
 
     files = get_db().execute(
         """
-        SELECT original_filename, created_at
+        SELECT stored_filename, created_at
         FROM account_uploads
         WHERE employee_id = ?
         ORDER BY id DESC
@@ -498,7 +498,7 @@ def profile(employee_id):
         ).fetchone()
         uploads = get_db().execute(
             """
-            SELECT id, original_filename, created_at
+            SELECT id, stored_filename, created_at
             FROM account_uploads
             WHERE employee_id = ?
             ORDER BY id DESC
@@ -512,9 +512,100 @@ def profile(employee_id):
         profile_employee=profile_employee,
         full_profile_access=full_access,
         can_edit_notes=full_access,
+        can_manage_uploads=full_access,
         account_notes=account_notes,
         uploads=uploads,
     )
+
+
+def get_account_upload_path(upload):
+    """Resolve an upload path only when its metadata stays within known storage roots."""
+    legacy_upload_root = Path(app.config["UPLOAD_FOLDER"]).resolve()
+    home_root = Path(app.config["USER_HOME_ROOT"]).resolve()
+    if upload["storage_directory"]:
+        directory_name = upload["storage_directory"]
+        directory_parts = Path(directory_name).parts
+        if (
+            Path(directory_name).is_absolute()
+            or any(part in {"", ".", ".."} for part in directory_parts)
+        ):
+            return None
+        if (
+            len(directory_parts) == 1
+            and not directory_name.endswith(f"-{upload['employee_id']}")
+        ):
+            storage_root = home_root
+        elif len(directory_parts) == 2 and directory_parts[1] == "uploads":
+            storage_root = home_root
+        elif (
+            len(directory_parts) == 1
+            and directory_name.endswith(f"-{upload['employee_id']}")
+        ):
+            storage_root = legacy_upload_root
+        else:
+            return None
+    else:
+        legacy_directories = list(
+            legacy_upload_root.glob(f"*-{upload['employee_id']}")
+        )
+        if len(legacy_directories) != 1:
+            return None
+        directory_name = legacy_directories[0].name
+        storage_root = legacy_upload_root
+
+    user_directory = (storage_root / directory_name).resolve()
+    try:
+        user_directory.relative_to(storage_root)
+    except ValueError:
+        return None
+
+    stored_filename = upload["stored_filename"]
+    safe_stored_filename = secure_filename(stored_filename or "")
+    if (
+        not safe_stored_filename
+        or safe_stored_filename != stored_filename
+        or not SAVE_AS_PATTERN.fullmatch(safe_stored_filename)
+    ):
+        return None
+
+    file_path = (user_directory / safe_stored_filename).resolve()
+    try:
+        file_path.relative_to(user_directory)
+    except ValueError:
+        return None
+    return file_path
+
+
+@app.route("/account-uploads/<int:upload_id>/delete", methods=("POST",))
+@login_required
+def delete_account_upload(upload_id):
+    """Remove an upload from disk and its profile for its owner or HR/admin."""
+    employee = get_logged_in_employee()
+    if employee is None:
+        session.clear()
+        return redirect(url_for("login"))
+
+    db = get_db()
+    upload = db.execute(
+        """
+        SELECT id, employee_id, stored_filename, storage_directory
+        FROM account_uploads
+        WHERE id = ?
+        """,
+        (upload_id,),
+    ).fetchone()
+    if upload is None:
+        abort(404)
+    if employee["id"] != upload["employee_id"] and not has_full_access(employee):
+        abort(403)
+
+    file_path = get_account_upload_path(upload)
+    if file_path is not None and file_path.is_file():
+        file_path.unlink()
+
+    db.execute("DELETE FROM account_uploads WHERE id = ?", (upload_id,))
+    db.commit()
+    return redirect(url_for("profile", employee_id=upload["employee_id"]))
 
 
 @app.route("/account-uploads/<int:upload_id>")
@@ -545,67 +636,16 @@ def download_account_upload(upload_id):
     if employee["id"] != upload["employee_id"] and not has_full_access(employee):
         abort(403)
 
-    legacy_upload_root = Path(app.config["UPLOAD_FOLDER"]).resolve()
-    home_root = Path(app.config["USER_HOME_ROOT"]).resolve()
-    if upload["storage_directory"]:
-        directory_name = upload["storage_directory"]
-        directory_parts = Path(directory_name).parts
-        if (
-            Path(directory_name).is_absolute()
-            or any(part in {"", ".", ".."} for part in directory_parts)
-        ):
-            abort(404)
-        if (
-            len(directory_parts) == 1
-            and not directory_name.endswith(f"-{upload['employee_id']}")
-        ):
-            storage_root = home_root
-        elif len(directory_parts) == 2 and directory_parts[1] == "uploads":
-            storage_root = home_root
-        elif (
-            len(directory_parts) == 1
-            and directory_name.endswith(f"-{upload['employee_id']}")
-        ):
-            storage_root = legacy_upload_root
-        else:
-            abort(404)
-    else:
-        # Older upload rows predate the stored directory field. Their original
-        # directories were named with the employee ID as the final component.
-        legacy_directories = list(
-            legacy_upload_root.glob(f"*-{upload['employee_id']}")
-        )
-        if len(legacy_directories) != 1:
-            abort(404)
-        directory_name = legacy_directories[0].name
-        storage_root = legacy_upload_root
-
-    user_directory = (storage_root / directory_name).resolve()
-    try:
-        user_directory.relative_to(storage_root)
-    except ValueError:
-        abort(404)
-
-    stored_filename = upload["stored_filename"]
-    safe_stored_filename = secure_filename(stored_filename or "")
-    if (
-        not safe_stored_filename
-        or safe_stored_filename != stored_filename
-        or not SAVE_AS_PATTERN.fullmatch(safe_stored_filename)
-    ):
-        abort(404)
-
-    file_path = (user_directory / safe_stored_filename).resolve()
-    try:
-        file_path.relative_to(user_directory)
-    except ValueError:
+    file_path = get_account_upload_path(upload)
+    if file_path is None:
         abort(404)
     if not file_path.is_file():
         abort(404)
+    stored_filename = upload["stored_filename"]
     return send_file(
         file_path,
         as_attachment=True,
-        download_name=upload["original_filename"],
+        download_name=stored_filename,
         mimetype="application/octet-stream",
     )
 

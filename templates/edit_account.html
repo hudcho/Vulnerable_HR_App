@@ -53,7 +53,7 @@
     <h2>Uploaded files</h2>
     <ul>
         {% for file in files %}
-        <li>{{ file.original_filename }} <span class="muted">({{ file.created_at }})</span></li>
+        <li>{{ file.stored_filename }} <span class="muted">({{ file.created_at }})</span></li>
         {% endfor %}
     </ul>
 </section>
