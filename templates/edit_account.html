@@ -1,4 +1,4 @@
-{# Account notes form rendered and saved by app.py. #}
+{# Account file upload form rendered and saved by app.py. #}
 {% extends "base.html" %}
 
 {% block title %}Edit Account | AVEN HR PORTAL{% endblock %}
@@ -10,10 +10,10 @@
         <h1>Edit account</h1>
         <p class="muted">
             {% if can_upload %}
-            Update your account notes and upload a file (up to 5 MB).
+            Upload a file (up to 5 MB).
             Files are saved directly in your home directory.
             {% else %}
-            Update notes for {{ account_target.first_name or '' }} {{ account_target.last_name or '' }}.
+            Update files for {{ account_target.first_name or '' }} {{ account_target.last_name or '' }}.
             {% endif %}
         </p>
     </div>
@@ -25,8 +25,6 @@
 
 <section class="profile-card">
     <form method="post" enctype="multipart/form-data" action="{{ url_for('edit_account', target_employee_id=account_target.id) }}">
-        <label for="notes">Description or notes</label>
-        <textarea id="notes" name="notes" rows="6">{{ notes }}</textarea>
         {% if can_upload %}
         <label for="file">File attachment</label>
         <input id="file" name="file" type="file">

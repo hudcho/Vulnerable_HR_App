@@ -40,6 +40,14 @@ CREATE TABLE IF NOT EXISTS account_profiles (
     FOREIGN KEY (employee_id) REFERENCES employees (id) ON DELETE CASCADE
 );
 
+CREATE TABLE IF NOT EXISTS account_notes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    employee_id INTEGER NOT NULL,
+    note TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (employee_id) REFERENCES employees (id) ON DELETE CASCADE
+);
+
 CREATE TABLE IF NOT EXISTS account_uploads (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     employee_id INTEGER NOT NULL,

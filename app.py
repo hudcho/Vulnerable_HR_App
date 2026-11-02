@@ -83,6 +83,19 @@ def get_db():
         # Create new tables for existing databases without requiring a reset.
         schema_path = Path(__file__).with_name("schema.sql")
         g.db.executescript(schema_path.read_text(encoding="utf-8"))
+        # Move existing profile notes into timestamped entries once.
+        g.db.execute(
+            """
+            INSERT INTO account_notes (employee_id, note)
+            SELECT employee_id, notes
+            FROM account_profiles
+            WHERE notes IS NOT NULL AND TRIM(notes) != ''
+            """
+        )
+        g.db.execute(
+            "UPDATE account_profiles SET notes = NULL WHERE notes IS NOT NULL"
+        )
+        g.db.commit()
         upload_columns = {
             row["name"] for row in g.db.execute("PRAGMA table_info(account_uploads)")
         }
@@ -291,15 +304,14 @@ def directory():
 @app.route("/account/<int:target_employee_id>", methods=("GET", "POST"))
 @login_required
 def edit_account(target_employee_id=None):
-    """Display or update account notes and an optional file attachment.
+    """Display or save an optional file attachment.
 
     ``/account`` targets the signed-in employee; the ID route can target another
     employee only for HR/admin departments. Standard users cannot edit anyone
-    else's account. HR/admin may update another employee's notes but cannot
-    upload files for them. Uploads require a Save as name that passes the
-    existing validation and a non-existing destination under the uploader's
-    home directory. Returns the edit form or aborts with 403/404 for denied or
-    missing targets.
+    else's account, and HR/admin cannot upload files for other employees.
+    Uploads require a Save as name that passes the existing validation and a
+    non-existing destination under the uploader's home directory. Returns the
+    edit form or aborts with 403/404 for denied or missing targets.
     """
     employee = get_logged_in_employee()
     if employee is None:
@@ -322,14 +334,7 @@ def edit_account(target_employee_id=None):
 
     message = None
     status_code = 200
-    profile = get_db().execute(
-        "SELECT notes FROM account_profiles WHERE employee_id = ?",
-        (target_employee_id,),
-    ).fetchone()
-    notes = profile["notes"] if profile is not None else ""
     if request.method == "POST":
-        notes_submitted = "notes" in request.form
-        notes = request.form.get("notes", notes)
         uploaded_file = request.files.get("file")
         original_filename = uploaded_file.filename if uploaded_file else ""
 
@@ -399,15 +404,6 @@ def edit_account(target_employee_id=None):
                         stored_path.unlink(missing_ok=True)
                         raise
 
-                if notes_submitted:
-                    db.execute(
-                        """
-                        INSERT INTO account_profiles (employee_id, notes)
-                        VALUES (?, ?)
-                        ON CONFLICT(employee_id) DO UPDATE SET notes = excluded.notes
-                        """,
-                        (target_employee_id, notes),
-                    )
                 if stored_path is not None:
                     db.execute(
                         """
@@ -454,7 +450,6 @@ def edit_account(target_employee_id=None):
         account_target=account_target,
         can_upload=is_owner,
         message=message,
-        notes=notes,
         files=files,
     ), status_code
 
@@ -465,15 +460,17 @@ def profile(employee_id):
     """Render an employee profile according to the viewer's access.
 
     Owners and users from privileged departments receive full profile fields,
-    notes, and upload links. Other users receive only the employee's name,
-    department, and email. A missing employee produces a 404 response.
+    timestamped notes, and upload links. Other users receive only the
+    employee's name, department, and email. A missing employee produces a 404.
     """
     employee = get_logged_in_employee()
     if employee is None:
         session.clear()
         return redirect(url_for("login"))
 
-    full_access = employee["id"] == employee_id or has_full_access(employee)
+    own_profile = employee["id"] == employee_id
+    can_manage_profile = own_profile or has_full_access(employee)
+    full_access = can_manage_profile
     if full_access:
         profile_employee = get_db().execute(
             """
@@ -495,15 +492,19 @@ def profile(employee_id):
         ).fetchone()
     if profile_employee is None:
         abort(404)
-    account_notes = None
+    account_notes = []
     uploads = []
-    own_profile = employee["id"] == employee_id
-    edit_mode = own_profile and request.args.get("edit") == "1"
+    edit_mode = can_manage_profile and request.args.get("edit") == "1"
     if full_access:
-        account_profile = get_db().execute(
-            "SELECT notes FROM account_profiles WHERE employee_id = ?",
+        account_notes = get_db().execute(
+            """
+            SELECT id, note, created_at
+            FROM account_notes
+            WHERE employee_id = ?
+            ORDER BY id DESC
+            """,
             (employee_id,),
-        ).fetchone()
+        ).fetchall()
         uploads = get_db().execute(
             """
             SELECT id, stored_filename, created_at
@@ -513,19 +514,66 @@ def profile(employee_id):
             """,
             (employee_id,),
         ).fetchall()
-        account_notes = account_profile["notes"] if account_profile else None
     return render_template(
         "profile.html",
         employee=employee,
         profile_employee=profile_employee,
         full_profile_access=full_access,
-        can_edit_notes=full_access,
-        can_manage_uploads=full_access,
+        can_manage_profile=can_manage_profile,
         own_profile=own_profile,
         edit_mode=edit_mode,
         account_notes=account_notes,
         uploads=uploads,
     )
+
+
+@app.route("/account-notes/<int:employee_id>", methods=("POST",))
+@login_required
+def add_account_note(employee_id):
+    """Add a timestamped note to the owner's or an authorized profile."""
+    employee = get_logged_in_employee()
+    if employee is None:
+        session.clear()
+        return redirect(url_for("login"))
+    if employee["id"] != employee_id and not has_full_access(employee):
+        abort(403)
+
+    note = request.form.get("note", "").strip()
+    if not note:
+        abort(400, description="A note cannot be empty.")
+    if get_db().execute(
+        "SELECT 1 FROM employees WHERE id = ?", (employee_id,)
+    ).fetchone() is None:
+        abort(404)
+
+    get_db().execute(
+        "INSERT INTO account_notes (employee_id, note) VALUES (?, ?)",
+        (employee_id, note),
+    )
+    get_db().commit()
+    return redirect(url_for("profile", employee_id=employee_id, edit=1))
+
+
+@app.route("/account-notes/<int:note_id>/delete", methods=("POST",))
+@login_required
+def delete_account_note(note_id):
+    """Delete a profile note for its owner or an HR/admin employee."""
+    employee = get_logged_in_employee()
+    if employee is None:
+        session.clear()
+        return redirect(url_for("login"))
+
+    note = get_db().execute(
+        "SELECT id, employee_id FROM account_notes WHERE id = ?", (note_id,)
+    ).fetchone()
+    if note is None:
+        abort(404)
+    if employee["id"] != note["employee_id"] and not has_full_access(employee):
+        abort(403)
+
+    get_db().execute("DELETE FROM account_notes WHERE id = ?", (note_id,))
+    get_db().commit()
+    return redirect(url_for("profile", employee_id=note["employee_id"], edit=1))
 
 
 def get_account_upload_path(upload):
@@ -615,7 +663,7 @@ def delete_account_upload(upload_id):
 
     db.execute("DELETE FROM account_uploads WHERE id = ?", (upload_id,))
     db.commit()
-    return redirect(url_for("profile", employee_id=upload["employee_id"]))
+    return redirect(url_for("profile", employee_id=upload["employee_id"], edit=1))
 
 
 @app.route("/account-uploads/<int:upload_id>")
