@@ -59,26 +59,43 @@ a:hover {
     text-decoration: none;
 }
 
-.topbar nav {
+.main-nav {
     display: flex;
     align-items: center;
     gap: 27px;
     margin-left: auto;
 }
 
-.topbar nav a {
+.main-nav a {
     color: #fff;
+}
+
+.user-menu {
+    position: relative;
 }
 
 .user-badge {
     min-width: 150px;
     padding: 6px 12px;
     display: flex;
-    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
     border: 1px solid rgb(255 255 255 / 28%);
     border-radius: 7px;
     background: rgb(255 255 255 / 10%);
     line-height: 1.25;
+    list-style: none;
+    cursor: pointer;
+}
+
+.user-badge::-webkit-details-marker {
+    display: none;
+}
+
+.user-badge-text {
+    display: flex;
+    flex-direction: column;
 }
 
 .user-badge-label {
@@ -92,6 +109,55 @@ a:hover {
     color: #fff;
     font-size: 14px;
     font-weight: 650;
+}
+
+.user-menu-chevron {
+    width: 7px;
+    height: 7px;
+    margin-top: -4px;
+    border-right: 1.5px solid #d5e2ef;
+    border-bottom: 1.5px solid #d5e2ef;
+    transform: rotate(45deg);
+    transition: transform .15s ease;
+}
+
+.user-menu[open] .user-menu-chevron,
+.user-menu:hover .user-menu-chevron,
+.user-menu:focus-within .user-menu-chevron {
+    transform: rotate(225deg);
+    margin-top: 4px;
+}
+
+.user-menu-dropdown {
+    position: absolute;
+    z-index: 5;
+    top: calc(100% + 8px);
+    right: 0;
+    min-width: 170px;
+    padding: 6px;
+    display: none;
+    border: 1px solid var(--line);
+    border-radius: 7px;
+    background: #fff;
+    box-shadow: 0 8px 20px rgb(0 0 0 / 18%);
+}
+
+.user-menu[open] .user-menu-dropdown,
+.user-menu:hover .user-menu-dropdown,
+.user-menu:focus-within .user-menu-dropdown {
+    display: grid;
+}
+
+.user-menu-dropdown a {
+    padding: 9px 11px;
+    border-radius: 4px;
+    color: var(--ink);
+}
+
+.user-menu-dropdown a:hover,
+.user-menu-dropdown a:focus-visible {
+    background: #edf3f8;
+    text-decoration: none;
 }
 
 .page-main {
@@ -416,7 +482,7 @@ dd {
         padding: 0 5vw;
     }
 
-    .topbar nav {
+    .main-nav {
         gap: 14px;
     }
 
