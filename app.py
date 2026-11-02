@@ -7,11 +7,11 @@ routes use employee-owned data and account-related tables.
 """
 
 import os
+import re
 import shutil
 import sqlite3
 from functools import wraps
 from pathlib import Path
-from uuid import uuid4
 
 from flask import (
     Flask,
@@ -33,9 +33,11 @@ app = Flask(__name__)
 app.config["SECRET_KEY"] = config.SECRET_KEY
 app.config["DATABASE"] = str(config.DATABASE)
 app.config["UPLOAD_FOLDER"] = str(config.UPLOAD_FOLDER)
+app.config["USER_HOME_ROOT"] = str(config.USER_HOME_ROOT)
 app.config["MAX_CONTENT_LENGTH"] = config.MAX_CONTENT_LENGTH
 PAGE_SIZE = 50
 ALLOWED_UPLOAD_EXTENSIONS = {".jpeg", ".jpg", ".pdf", ".png", ".txt"}
+SAVE_AS_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}\Z")
 DEPARTMENT_ROLES = {
     "human resources": "hr",
     "corporate administration": "admin",
@@ -44,7 +46,12 @@ DEPARTMENT_ROLES = {
 
 
 def format_phone(phone):
-    """Format ten-digit phone numbers, preserving values with other formats."""
+    """Prepare a phone value for display in a template.
+
+    Removes punctuation for formatting, strips a leading US country code when
+    present, and formats ten-digit numbers. Missing values and numbers with
+    other lengths are returned unchanged; this does not update the database.
+    """
     if phone is None:
         return None
     digits = "".join(character for character in str(phone) if character.isdigit())
@@ -59,6 +66,12 @@ app.add_template_filter(format_phone, "phone")
 
 
 def get_db():
+    """Return the SQLite connection cached for the current Flask request.
+
+    Creates the connection on first use, returns rows by column name, enables
+    foreign keys, and applies the schema so new tables are added to existing
+    databases. Also adds the upload-directory metadata column when needed.
+    """
     # Cache one connection for this request; close_db releases it afterward.
     if "db" not in g:
         g.db = sqlite3.connect(app.config["DATABASE"])
@@ -78,19 +91,27 @@ def get_db():
 
 @app.teardown_appcontext
 def close_db(_error=None):
+    """Close the request-scoped SQLite connection when the app context ends."""
     connection = g.pop("db", None)
     if connection is not None:
         connection.close()
 
 
 def verify_password(stored_password, submitted_password):
-    """Compare passwords; replace this function when password hashing is introduced."""
+    """Compare a stored password with a login form value.
+
+    Passwords are currently stored as plain text to match the imported data.
+    Keep the comparison isolated here so it can be replaced with hash
+    verification without changing the login route.
+    """
     return stored_password is not None and stored_password == submitted_password
 
 
 def login_required(view):
+    """Protect a route by redirecting requests without a session to login."""
     @wraps(view)
     def wrapped_view(*args, **kwargs):
+        """Run the wrapped route only after checking for an employee session."""
         if "employee_id" not in session:
             return redirect(url_for("login"))
         return view(*args, **kwargs)
@@ -99,6 +120,11 @@ def login_required(view):
 
 
 def get_logged_in_employee():
+    """Load the signed-in employee's ID, name, and department from employees.
+
+    The department is needed to derive authorization; credentials are not
+    queried here. Returns a SQLite row or None if the employee record is gone.
+    """
     return get_db().execute(
         """
         SELECT id, first_name, last_name, department
@@ -110,19 +136,29 @@ def get_logged_in_employee():
 
 
 def get_role(employee):
-    """Derive authorization from the existing department field."""
+    """Map the employee's existing department to an access label.
+
+    Human Resources maps to ``hr``; Corporate Administration and Enterprise IT
+    Services map to ``admin``. All other or blank departments map to ``user``.
+    This is derived at request time and is not stored as a separate role.
+    """
     department = (employee["department"] or "").strip().casefold()
     return DEPARTMENT_ROLES.get(department, "user")
 
 
 def has_full_access(employee):
-    """Return whether the employee's department grants full-view permissions."""
+    """Return whether the derived department role permits full profile access."""
     return get_role(employee) in {"hr", "admin"}
 
 
 @app.route("/", methods=("GET", "POST"))
 def login():
-    """Authenticate against credentials and start a session."""
+    """Display the login form or authenticate a submitted username/password.
+
+    On success, stores the employee ID and username in the signed Flask session
+    and redirects to the directory. On failure, returns the form with a generic
+    error message.
+    """
     error = None
     if request.method == "POST":
         username = request.form.get("username", "").strip()
@@ -146,7 +182,7 @@ def login():
 
 @app.route("/logout")
 def logout():
-    """Clear the current session and return to login."""
+    """Remove all session values and redirect the browser to the login page."""
     session.clear()
     return redirect(url_for("login"))
 
@@ -154,7 +190,13 @@ def logout():
 @app.route("/directory")
 @login_required
 def directory():
-    """Show searchable, filterable, paginated employee records."""
+    """Render the searchable and paginated corporate directory.
+
+    Search and department filters are read from query parameters. The selected
+    columns depend on the signed-in employee's department-derived role:
+    privileged users see title and phone; standard users see only name,
+    department, and email. Notes and attachments are intentionally omitted.
+    """
     db = get_db()
     employee = get_logged_in_employee()
     if employee is None:
@@ -246,7 +288,16 @@ def directory():
 @app.route("/account/<int:target_employee_id>", methods=("GET", "POST"))
 @login_required
 def edit_account(target_employee_id=None):
-    """Edit own notes and uploads, or let privileged users edit others' notes."""
+    """Display or update account notes and an optional file attachment.
+
+    ``/account`` targets the signed-in employee; the ID route can target another
+    employee only for HR/admin departments. Standard users cannot edit anyone
+    else's account. HR/admin may update another employee's notes but cannot
+    upload files for them. Uploads require an allowed extension, a matching
+    validated Save as name, and a non-existing destination under the uploader's
+    home directory. Returns the edit form or aborts with 403/404 for denied or
+    missing targets.
+    """
     employee = get_logged_in_employee()
     if employee is None:
         session.clear()
@@ -277,49 +328,77 @@ def edit_account(target_employee_id=None):
         notes = request.form.get("notes", "")
         uploaded_file = request.files.get("file")
         original_filename = uploaded_file.filename if uploaded_file else ""
-        safe_filename = secure_filename(original_filename or "")
-        extension = Path(safe_filename).suffix.lower() if safe_filename else ""
+        source_filename = secure_filename(original_filename or "")
+        source_extension = Path(source_filename).suffix.lower()
 
         if original_filename and not is_owner:
             abort(403)
-        if original_filename and (not safe_filename or extension not in ALLOWED_UPLOAD_EXTENSIONS):
-            message = "Choose a file with an allowed extension: PDF, JPEG, PNG, or TXT."
+        requested_name = request.form.get("save_as", "").strip()
+        stored_filename = requested_name.lower()
+        extension = Path(stored_filename).suffix
+        if original_filename and (
+            not SAVE_AS_PATTERN.fullmatch(requested_name)
+            or extension not in ALLOWED_UPLOAD_EXTENSIONS
+            or source_extension not in ALLOWED_UPLOAD_EXTENSIONS
+            or extension != source_extension
+        ):
+            message = (
+                "Enter a file name using letters, numbers, periods, underscores, "
+                "or hyphens. The save-as extension must match the selected PDF, "
+                "JPEG, PNG, or TXT file."
+            )
             status_code = 400
         else:
             stored_path = None
             user_directory = None
-            if safe_filename:
+            file_created = False
+            if original_filename:
                 username = session.get("username")
                 safe_username = secure_filename(username or "")
                 if not safe_username:
                     session.clear()
                     return redirect(url_for("login"))
-                # Both path components are generated or server-derived, never
-                # taken as a storage path from the incoming request.
-                upload_root = Path(app.config["UPLOAD_FOLDER"]).resolve()
-                user_directory = upload_root / f"{safe_username}-{target_employee_id}"
-                user_directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+                home_root = Path(app.config["USER_HOME_ROOT"]).resolve()
+                user_home = home_root / safe_username
+                user_home.mkdir(mode=0o700, parents=True, exist_ok=True)
+                user_home = user_home.resolve()
+                user_home.relative_to(home_root)
+                user_directory = user_home / "uploads"
+                user_directory.mkdir(mode=0o700, exist_ok=True)
                 user_directory = user_directory.resolve()
-                # Check resolved containment before changing permissions or writing.
-                user_directory.relative_to(upload_root)
+                user_directory.relative_to(user_home)
                 os.chmod(user_directory, 0o700)
 
-                stored_filename = f"{uuid4().hex}{extension}"
                 stored_path = user_directory / stored_filename
-                file_descriptor = os.open(
-                    stored_path,
-                    os.O_WRONLY | os.O_CREAT | os.O_EXCL,
-                    0o600,
-                )
-                try:
-                    with os.fdopen(file_descriptor, "wb") as destination:
-                        shutil.copyfileobj(uploaded_file.stream, destination)
-                except OSError:
-                    stored_path.unlink(missing_ok=True)
-                    raise
 
             db = get_db()
             try:
+                if stored_path is not None:
+                    existing = db.execute(
+                        """
+                        SELECT 1 FROM account_uploads
+                        WHERE employee_id = ? AND stored_filename = ?
+                        """,
+                        (target_employee_id, stored_filename),
+                    ).fetchone()
+                    if existing or stored_path.exists():
+                        message = "A file with that name already exists. Choose another name."
+                        status_code = 409
+                        raise FileExistsError(message)
+
+                    file_descriptor = os.open(
+                        stored_path,
+                        os.O_WRONLY | os.O_CREAT | os.O_EXCL,
+                        0o600,
+                    )
+                    try:
+                        with os.fdopen(file_descriptor, "wb") as destination:
+                            shutil.copyfileobj(uploaded_file.stream, destination)
+                        file_created = True
+                    except OSError:
+                        stored_path.unlink(missing_ok=True)
+                        raise
+
                 db.execute(
                     """
                     INSERT INTO account_profiles (employee_id, notes)
@@ -337,18 +416,25 @@ def edit_account(target_employee_id=None):
                         """,
                         (
                             target_employee_id,
-                            original_filename,
+                            stored_filename,
                             stored_path.name,
-                            user_directory.name,
+                            user_directory.relative_to(
+                                Path(app.config["USER_HOME_ROOT"]).resolve()
+                            ).as_posix(),
                         ),
                     )
                 db.commit()
+            except FileExistsError:
+                db.rollback()
+                message = "A file with that name already exists. Choose another name."
+                status_code = 409
             except sqlite3.Error:
                 db.rollback()
-                if stored_path is not None:
+                if file_created:
                     stored_path.unlink(missing_ok=True)
                 raise
-            message = "Your account changes have been saved."
+            if status_code == 200:
+                message = "Your account changes have been saved."
 
     files = get_db().execute(
         """
@@ -373,7 +459,12 @@ def edit_account(target_employee_id=None):
 @app.route("/user/<int:employee_id>")
 @login_required
 def profile(employee_id):
-    """Show full profile data only to the owner or a privileged department."""
+    """Render an employee profile according to the viewer's access.
+
+    Owners and users from privileged departments receive full profile fields,
+    notes, and upload links. Other users receive only the employee's name,
+    department, and email. A missing employee produces a 404 response.
+    """
     employee = get_logged_in_employee()
     if employee is None:
         session.clear()
@@ -432,7 +523,13 @@ def profile(employee_id):
 @app.route("/account-uploads/<int:upload_id>")
 @login_required
 def download_account_upload(upload_id):
-    """Send a file only to its owner or a privileged department user."""
+    """Download an attachment after checking account access and file location.
+
+    The owner or a privileged-department user may download it. The storage
+    directory and stored filename are resolved and checked to ensure the file
+    remains within a known upload root; invalid metadata or missing files return
+    404, while authenticated but unauthorized users receive 403.
+    """
     employee = get_logged_in_employee()
     if employee is None:
         session.clear()
@@ -451,24 +548,39 @@ def download_account_upload(upload_id):
     if employee["id"] != upload["employee_id"] and not has_full_access(employee):
         abort(403)
 
-    upload_root = Path(app.config["UPLOAD_FOLDER"]).resolve()
+    legacy_upload_root = Path(app.config["UPLOAD_FOLDER"]).resolve()
+    home_root = Path(app.config["USER_HOME_ROOT"]).resolve()
     if upload["storage_directory"]:
         directory_name = upload["storage_directory"]
+        directory_parts = Path(directory_name).parts
+        if (
+            Path(directory_name).is_absolute()
+            or any(part in {"", ".", ".."} for part in directory_parts)
+        ):
+            abort(404)
+        if len(directory_parts) == 2 and directory_parts[1] == "uploads":
+            storage_root = home_root
+        elif (
+            len(directory_parts) == 1
+            and directory_name.endswith(f"-{upload['employee_id']}")
+        ):
+            storage_root = legacy_upload_root
+        else:
+            abort(404)
     else:
         # Older upload rows predate the stored directory field. Their original
         # directories were named with the employee ID as the final component.
-        legacy_directories = list(upload_root.glob(f"*-{upload['employee_id']}"))
+        legacy_directories = list(
+            legacy_upload_root.glob(f"*-{upload['employee_id']}")
+        )
         if len(legacy_directories) != 1:
             abort(404)
         directory_name = legacy_directories[0].name
+        storage_root = legacy_upload_root
 
-    if Path(directory_name).name != directory_name:
-        abort(404)
-    if not directory_name.endswith(f"-{upload['employee_id']}"):
-        abort(404)
-    user_directory = (upload_root / directory_name).resolve()
+    user_directory = (storage_root / directory_name).resolve()
     try:
-        user_directory.relative_to(upload_root)
+        user_directory.relative_to(storage_root)
     except ValueError:
         abort(404)
 
