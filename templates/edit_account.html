@@ -1,0 +1,28 @@
+{# Account-edit form rendered by app.py; persistence and uploads are added in later stages. #}
+{% extends "base.html" %}
+
+{% block title %}Edit Account | AVEN HR PORTAL{% endblock %}
+
+{% block content %}
+<div class="page-heading">
+    <div>
+        <div class="eyebrow">MY ACCOUNT</div>
+        <h1>Edit account</h1>
+        <p class="muted">Update your account notes and attach a file.</p>
+    </div>
+</div>
+
+{% if message %}
+<div class="alert" role="status">{{ message }}</div>
+{% endif %}
+
+<section class="profile-card">
+    <form method="post" enctype="multipart/form-data">
+        <label for="notes">Description or notes</label>
+        <textarea id="notes" name="notes" rows="6">{{ notes }}</textarea>
+        <label for="file">File attachment</label>
+        <input id="file" name="file" type="file">
+        <button type="submit">Save changes</button>
+    </form>
+</section>
+{% endblock %}

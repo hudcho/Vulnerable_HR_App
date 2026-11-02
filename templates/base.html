@@ -13,6 +13,7 @@
         <a class="brand" href="{{ url_for('directory') }}">AVEN HR PORTAL</a>
         <nav aria-label="Main navigation">
             <a href="{{ url_for('directory') }}">Directory</a>
+            <a href="{{ url_for('edit_account') }}">Edit Account</a>
             <span class="signed-in">{{ employee.first_name or '' }} {{ employee.last_name or '' }}</span>
             <a href="{{ url_for('logout') }}">Log out</a>
         </nav>

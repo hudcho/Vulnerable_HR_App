@@ -181,6 +181,26 @@ def directory():
     )
 
 
+@app.route("/account", methods=("GET", "POST"))
+@login_required
+def edit_account():
+    """Render the account-edit form and accept its initial POST submission."""
+    employee = get_logged_in_employee()
+    if employee is None:
+        session.clear()
+        return redirect(url_for("login"))
+
+    message = None
+    if request.method == "POST":
+        message = "Account editing is not configured yet."
+    return render_template(
+        "edit_account.html",
+        employee=employee,
+        message=message,
+        notes="",
+    )
+
+
 @app.route("/user/<int:employee_id>")
 @login_required
 def profile(employee_id):
