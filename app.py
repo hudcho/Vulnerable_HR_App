@@ -6,10 +6,16 @@ the login route queries credentials, while directory, profile, and account
 routes use employee-owned data and account-related tables.
 """
 
+import base64
+import binascii
+import hashlib
+import hmac
 import os
 import re
 import shutil
 import sqlite3
+import struct
+import time
 from datetime import datetime, timezone
 from functools import wraps
 from pathlib import Path
@@ -142,6 +148,39 @@ def verify_password(stored_password, submitted_password):
     return stored_password is not None and stored_password == submitted_password
 
 
+def decode_totp_secret(secret):
+    """Decode a spreadsheet Base32 OTP secret, accepting omitted padding."""
+    normalized = "".join(secret.split()).upper().rstrip("=")
+    if not normalized:
+        raise ValueError("OTP secret is empty")
+    padded_secret = normalized + "=" * (-len(normalized) % 8)
+    try:
+        return base64.b32decode(padded_secret, casefold=True)
+    except (binascii.Error, ValueError) as error:
+        raise ValueError("OTP secret is not valid Base32") from error
+
+
+def verify_totp(secret, submitted_code, timestamp=None):
+    """Verify a six-digit SHA-1 TOTP code within one 30-second step of now."""
+    if not re.fullmatch(r"[0-9]{6}", submitted_code or ""):
+        return False
+
+    secret_bytes = decode_totp_secret(secret)
+    current_step = int(time.time() if timestamp is None else timestamp) // 30
+    valid_code = False
+    for step in range(current_step - 1, current_step + 2):
+        digest = hmac.new(
+            secret_bytes,
+            struct.pack(">Q", step),
+            hashlib.sha1,
+        ).digest()
+        offset = digest[-1] & 0x0F
+        binary_code = struct.unpack(">I", digest[offset : offset + 4])[0] & 0x7FFFFFFF
+        expected_code = f"{binary_code % 1_000_000:06d}"
+        valid_code |= hmac.compare_digest(expected_code, submitted_code)
+    return valid_code
+
+
 def login_required(view):
     """Protect a route by redirecting requests without a session to login."""
     @wraps(view)
@@ -188,19 +227,58 @@ def has_full_access(employee):
 
 @app.route("/", methods=("GET", "POST"))
 def login():
-    """Display the login form or authenticate a submitted username/password.
+    """Authenticate passwords and, when configured, a second-factor code.
 
-    On success, stores the employee ID and username in the signed Flask session
-    and redirects to the directory. On failure, returns the form with a generic
-    error message.
+    Only a successful second factor creates an authenticated session for users
+    with an OTP secret. Accounts without a secret retain password-only login.
     """
     error = None
-    if request.method == "POST":
+    otp_required = bool(session.get("pending_otp_employee_id"))
+    if request.method == "POST" and request.form.get("stage") == "otp":
+        pending_employee_id = session.get("pending_otp_employee_id")
+        if pending_employee_id is None:
+            error = "Your sign-in session expired. Enter your username and password again."
+        else:
+            credential = get_db().execute(
+                """
+                SELECT employee_id, username, otp_secret
+                FROM credentials
+                WHERE employee_id = ?
+                """,
+                (pending_employee_id,),
+            ).fetchone()
+            if credential is None or not credential["otp_secret"]:
+                session.clear()
+                error = "Invalid verification code. Sign in again."
+                otp_required = False
+            else:
+                try:
+                    code_is_valid = verify_totp(
+                        credential["otp_secret"],
+                        request.form.get("otp_code", "").strip(),
+                    )
+                except ValueError:
+                    app.logger.warning(
+                        "Invalid OTP secret configured for employee %s",
+                        pending_employee_id,
+                    )
+                    session.clear()
+                    error = "Two-factor authentication is not configured correctly. Contact an administrator."
+                    otp_required = False
+                else:
+                    if code_is_valid:
+                        session.clear()
+                        session["employee_id"] = credential["employee_id"]
+                        session["username"] = credential["username"]
+                        return redirect(url_for("directory"))
+                    error = "Invalid verification code. Try again."
+                    otp_required = True
+    elif request.method == "POST":
         username = request.form.get("username", "").strip()
         password = request.form.get("password", "")
         credential = get_db().execute(
             """
-            SELECT employee_id, username, password
+            SELECT employee_id, username, password, otp_secret
             FROM credentials
             WHERE username = ?
             """,
@@ -208,11 +286,26 @@ def login():
         ).fetchone()
         if credential and verify_password(credential["password"], password):
             session.clear()
-            session["employee_id"] = credential["employee_id"]
-            session["username"] = credential["username"]
-            return redirect(url_for("directory"))
-        error = "Invalid username or password"
-    return render_template("login.html", error=error)
+            if credential["otp_secret"] and credential["otp_secret"].strip():
+                try:
+                    decode_totp_secret(credential["otp_secret"])
+                except ValueError:
+                    app.logger.warning(
+                        "Invalid OTP secret configured for employee %s",
+                        credential["employee_id"],
+                    )
+                    error = "Two-factor authentication is not configured correctly. Contact an administrator."
+                else:
+                    session["pending_otp_employee_id"] = credential["employee_id"]
+                    otp_required = True
+            else:
+                session["employee_id"] = credential["employee_id"]
+                session["username"] = credential["username"]
+                return redirect(url_for("directory"))
+        else:
+            session.clear()
+            error = "Invalid username or password"
+    return render_template("login.html", error=error, otp_required=otp_required)
 
 
 @app.route("/logout")

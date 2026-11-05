@@ -69,7 +69,7 @@
         {% for note in account_notes %}
         <li>
             <div class="account-note-content">
-                <div class="account-notes">{{ note.note }}</div>
+                <div class="account-notes">{{ note.note | safe }}</div>
                 <span class="muted">Added {{ note.created_at|local_datetime }}</span>
             </div>
             {% if edit_mode %}

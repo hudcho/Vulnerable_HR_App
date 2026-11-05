@@ -1,0 +1,200 @@
+HR PORTAL SECURITY REVIEW
+========================
+
+Review date: 2026-11-04
+Scope: Flask routes and helpers, configuration, seed script, schema,
+dependencies, README, and Jinja templates. The live SQLite database and
+spreadsheet contents were not reviewed. No application code was changed.
+
+SUMMARY
+-------
+
+| # | Severity | File | Lines | Vulnerability | Confidence |
+|---|----------|------|-------|---------------|------------|
+| 1 | 🟠 HIGH | config.py, app.py | config.py:12; app.py:39-44 | Fixed Flask session-signing key can enable forged authenticated sessions, including privileged sessions | 10/10 |
+| 2 | 🟠 HIGH | schema.sql, seed.py, app.py | schema.sql:32-33; seed.py:61-70, 156-163; app.py:141-148, 281-287 | Passwords and OTP secrets are stored as plaintext | 9/10 |
+| 3 | 🟠 HIGH | app.py | app.py:50, 470-499, 508-529 | Upload name permits path separators and resolved upload path lacks an active containment check; arbitrary file creation may be possible | 10/10 |
+| 4 | 🟡 MEDIUM | config.py, app.py | config.py:17-18; app.py:839 | Default network-wide HTTP serving can expose credentials, OTP codes, and session cookies without HTTPS | 9/10 |
+| 5 | 🟡 MEDIUM | app.py, templates/profile.html | app.py:657-703, 764-793; templates/profile.html:61-65, 75-78, 93-105, 116-119 | State-changing note and file-delete requests lack CSRF protection | 8/10 |
+
+
+DETAILS
+-------
+
+1. Fixed Flask session-signing key
+   Severity: HIGH
+   Confidence: 10/10
+   Locations: config.py:12; app.py:39-44
+
+   How it works:
+   Flask signs client-side session cookies with SECRET_KEY. The configuration
+   uses a fixed source-code value rather than the documented HR_SECRET_KEY
+   environment variable. The startup guard only rejects an empty key, so it
+   does not prevent this fixed key from being used. Authenticated route access
+   depends on values in that signed session. If the key is learned, an attacker
+   who can reach the app may be able to forge an authenticated session and
+   impersonate an employee, including an HR/admin employee. This bypasses the
+   password and OTP checks.
+
+   Preconditions and impact:
+   The attacker must learn the effective signing key and reach the app. A
+   source checkout, copied deployment package, or exposed configuration can
+   disclose the key. Forged privileged sessions could expose or modify data
+   available to HR/admin users.
+
+   Safe validation:
+   In an isolated local instance, inspect the effective Flask SECRET_KEY while
+   varying or omitting HR_SECRET_KEY. Confirm whether the environment variable
+   actually controls the effective key. Do not attempt forged sessions against
+   a live service.
+
+   Recommended patch:
+   Load a high-entropy secret exclusively from a protected environment or
+   secret manager, reject missing or weak values at startup, and rotate the
+   exposed key. Keep secrets and deployment configuration out of source
+   control.
+
+
+2. Plaintext password and OTP-secret storage
+   Severity: HIGH
+   Confidence: 9/10
+   Locations: schema.sql:32-33; seed.py:61-70, 156-163;
+   app.py:141-148, 281-287
+
+   How it works:
+   The credentials table stores password and otp_secret in TEXT columns.
+   The seed script imports the values directly, and verify_password compares
+   the stored password as plaintext. The login query retrieves the password
+   and OTP secret from the same database. Anyone who obtains an unauthorized
+   copy of hr.db or a backup can read both values. Password reuse can expose
+   other accounts, and disclosure of both factors can allow account takeover.
+
+   Preconditions and impact:
+   An attacker needs read access to the database file, a backup, or an account
+   that can copy them. The impact depends on password reuse and the privileges
+   of affected employees. OTP secrets are long-lived and do not rotate with
+   the six-digit codes.
+
+   Safe validation:
+   Review a disposable seeded database and confirm whether credentials are
+   readable without a separate secret or password-verification step. Do not
+   include actual password or OTP values in test output or reports.
+
+   Recommended patch:
+   Hash passwords using a password-hashing algorithm such as Argon2id (with a
+   planned migration for existing accounts). Encrypt OTP secrets with a key
+   kept separately from the database, since TOTP verification requires the
+   original secret. Restrict filesystem access to hr.db and backups, and
+   protect backups accordingly.
+
+
+3. Upload path containment is not enforced
+   Severity: HIGH
+   Confidence: 10/10
+   Locations: app.py:50, 470-499, 508-529
+
+   How it works:
+   The server accepts a Save as value using a pattern that includes a slash.
+   The upload handler combines that value with the user's directory and
+   resolves the path, but the code that checked that the resolved path remains
+   under the user's directory is commented out. The resolved path is then
+   passed to file-creation code. Browser-side input restrictions do not protect
+   the server from a direct request. An authenticated uploader may therefore
+   be able to make the app create a file outside the intended user directory,
+   wherever the app process has write permission. Existing-file protection
+   reduces overwrite risk but does not stop creation of a new file.
+
+   Preconditions and impact:
+   The attacker must be authenticated and able to upload, and the app process
+   must have write access to the target parent directory. Depending on the
+   service account's permissions and the chosen path, this can cause
+   unauthorized file creation. This review did not demonstrate code execution.
+
+   Safe validation:
+   In a disposable local environment with a temporary home root, verify that
+   server-side validation rejects path components and that a test upload
+   cannot create a file outside the user's directory. Do not test against
+   system paths or a live deployment.
+
+   Recommended patch:
+   Reject path separators and require a basename-only filename on the server.
+   Resolve the destination and enforce containment under the expected user
+   directory immediately before creation. Prefer directory-relative,
+   no-follow file operations where available. Keep the upload service account
+   unable to write outside the designated storage area.
+
+
+4. HTTP-only default network service
+   Severity: MEDIUM
+   Confidence: 9/10
+   Locations: config.py:17-18; app.py:839
+
+   How it works:
+   The default bind address listens on all interfaces, and direct app startup
+   uses Flask's HTTP server without TLS. The session cookie is not configured
+   as Secure. On an untrusted network without a correctly configured HTTPS
+   proxy, login passwords, OTP codes, and session cookies may be intercepted.
+
+   Preconditions and impact:
+   This is a risk when the app is reachable over a network without HTTPS. It
+   is mitigated when a properly configured TLS endpoint protects all client
+   traffic and the app listener is not exposed directly.
+
+   Safe validation:
+   Review deployment routing and cookie headers. Confirm external HTTP is
+   redirected or rejected and that session cookies are marked Secure when
+   served over HTTPS.
+
+   Recommended patch:
+   Use a production WSGI server behind HTTPS, keep the application listener
+   private, and set SESSION_COOKIE_SECURE=True. Configure trusted proxy
+   handling and appropriate HSTS at the HTTPS endpoint.
+
+
+5. Missing CSRF protection on state-changing actions
+   Severity: MEDIUM
+   Confidence: 8/10
+   Locations: app.py:657-703, 764-793;
+   templates/profile.html:61-65, 75-78, 93-105, 116-119
+
+   How it works:
+   The note-add and file/note-delete routes accept authenticated POST requests
+   without validating a CSRF token or request origin. The profile forms submit
+   those POST requests without CSRF tokens. If a signed-in user visits a
+   hostile origin that is same-site with the app (for example, a compromised
+   sibling subdomain), that origin may be able to induce actions in the
+   victim's browser using the victim's session.
+
+   Preconditions and impact:
+   The victim must be signed in and visit a hostile same-site origin. Browser
+   cookie policies limit ordinary cross-site POST requests, so exploitability
+   depends on deployment domains and browser behavior. The impact is limited
+   to actions the victim is authorized to perform, such as adding a note or
+   deleting an upload or note.
+
+   Safe validation:
+   In a controlled test deployment with a dummy account and a sibling test
+   origin, verify that a state-changing request without a valid CSRF token is
+   rejected.
+
+   Recommended patch:
+   Add and validate a CSRF token on every state-changing request. Validate
+   Origin/Referer as defense in depth and configure an explicit SameSite cookie
+   policy.
+
+
+OTHER REVIEW AREAS
+------------------
+
+The review did not substantiate a separate SQL-injection issue: query values
+are bound parameters and dynamic sort expressions are selected from a fixed
+allowlist. Jinja autoescaping is enabled for rendered profile and note values,
+and no separate XSS issue was substantiated. No arbitrary file-read issue or
+direct RCE was substantiated. The upload-path issue above is unauthorized file
+creation, not demonstrated code execution. No independent role/IDOR issue
+beyond the session-signing-key risk was substantiated. No separate DoS finding
+is reported.
+
+This report is based on source inspection. It is not a penetration test, and
+the database, spreadsheet, host permissions, and deployment network were not
+examined.

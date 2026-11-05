@@ -7,10 +7,25 @@
 <section class="login-card">
     <div class="eyebrow">EMPLOYEE ACCESS</div>
     <h1>Welcome to AVEN HR PORTAL</h1>
-    <p class="muted">Sign in to view the corporate directory.</p>
+    <p class="muted">
+        {% if otp_required %}
+        Enter the six-digit code from your authenticator app.
+        {% else %}
+        Sign in to view the corporate directory.
+        {% endif %}
+    </p>
     {% if error %}
     <div class="alert" role="alert">{{ error }}</div>
     {% endif %}
+    {% if otp_required %}
+    <form method="post" action="{{ url_for('login') }}">
+        <input type="hidden" name="stage" value="otp">
+        <label for="otp_code">Two-factor code</label>
+        <input id="otp_code" name="otp_code" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required autofocus>
+        <button type="submit">Verify code</button>
+        <a class="login-restart" href="{{ url_for('logout') }}">Use another account</a>
+    </form>
+    {% else %}
     <form method="post" action="{{ url_for('login') }}">
         <label for="username">Username</label>
         <input id="username" name="username" type="text" autocomplete="username" required autofocus>
@@ -18,5 +33,6 @@
         <input id="password" name="password" type="password" autocomplete="current-password" required>
         <button type="submit">Sign in</button>
     </form>
+    {% endif %}
 </section>
 {% endblock %}
