@@ -16,7 +16,6 @@ pipeline {
     stage('Deploy') {
       steps {
         sh 'sudo rsync -a --delete --exclude .git --exclude .venv ./ /opt/hrportal/'
-        sh 'sudo chown -R hrapp:hrapp /opt/hrportal'
         sh 'sudo systemctl restart hrportal'
       }
     }
