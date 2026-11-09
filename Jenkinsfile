@@ -3,7 +3,14 @@ pipeline {
   stages {
     stage('Test') {
       steps {
-        sh 'python3 -m venv .venv && . .venv/bin/activate && pip install -r requirements.txt && python -m pytest'
+        sh '''
+		export HTTP_PROXY="http://zathras:password1!@172.16.1.2:3128"
+		export HTTPS_PROXY="http://zathras:password1!@172.16.1.2:3128"
+
+		python3 -m venv .venv 
+		.venv/bin/python -m pip install -r requirements.txt
+		.venv/bin/python -m pytest
+		'''
       }
     }
     stage('Deploy') {
