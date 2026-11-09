@@ -13,7 +13,6 @@ A small server-rendered employee directory built with Python 3, Flask, SQLite, a
    ```sh
    pip install -r requirements.txt
    ```
-
 3. Place `users.xlsx` in the project directory, or provide its path when seeding:
 
    ```sh
@@ -23,7 +22,6 @@ A small server-rendered employee directory built with Python 3, Flask, SQLite, a
    ```
 
    The first worksheet must contain a header row named for the spreadsheet fields: `id`, `password`, `OTP secret`, `first name`, `last name`, `username`, `phone`, `email`, `address`, `city`, `state`, `zip`, `team`, `department`, `title`, `group 1` through `group 10`, and `OU`. Header matching ignores case and whitespace. The seed script creates `hr.db` from `schema.sql` when needed, then replaces the existing employee and credential records. It imports only the first 802 data rows after the header and reports later rows as skipped. Blank cells are stored as `NULL`; numeric phone and ZIP values are stored as text.
-
 4. Start the app:
 
    ```sh
