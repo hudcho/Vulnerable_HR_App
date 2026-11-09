@@ -1,3 +1,4 @@
 # Runtime dependencies for app.py (Flask) and seed.py (openpyxl workbook reader).
 Flask
 openpyxl
+pytest==8.4.2
