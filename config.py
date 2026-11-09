@@ -9,7 +9,7 @@ from pathlib import Path
 
 
 BASE_DIR = Path(__file__).resolve().parent
-SECRET_KEY = "secretkeysomevalue" #os.environ.get("HR_SECRET_KEY")
+SECRET_KEY = "youshouldreallychangeme" #os.environ.get("HR_SECRET_KEY")
 DATABASE = BASE_DIR / "hr.db"
 UPLOAD_FOLDER = Path(os.environ.get("HR_UPLOAD_FOLDER", BASE_DIR / "uploads"))
 USER_HOME_ROOT = Path("/home")
