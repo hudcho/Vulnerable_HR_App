@@ -108,19 +108,6 @@ def get_db():
         # Create new tables for existing databases without requiring a reset.
         schema_path = Path(__file__).with_name("schema.sql")
         g.db.executescript(schema_path.read_text(encoding="utf-8"))
-        # Move existing profile notes into timestamped entries once.
-        g.db.execute(
-            """
-            INSERT INTO account_notes (employee_id, note)
-            SELECT employee_id, notes
-            FROM account_profiles
-            WHERE notes IS NOT NULL AND TRIM(notes) != ''
-            """
-        )
-        g.db.execute(
-            "UPDATE account_profiles SET notes = NULL WHERE notes IS NOT NULL"
-        )
-        g.db.commit()
         upload_columns = {
             row["name"] for row in g.db.execute("PRAGMA table_info(account_uploads)")
         }

@@ -34,12 +34,6 @@ CREATE TABLE IF NOT EXISTS credentials (
     FOREIGN KEY (employee_id) REFERENCES employees (id) ON DELETE CASCADE
 );
 
-CREATE TABLE IF NOT EXISTS account_profiles (
-    employee_id INTEGER PRIMARY KEY,
-    notes TEXT,
-    FOREIGN KEY (employee_id) REFERENCES employees (id) ON DELETE CASCADE
-);
-
 CREATE TABLE IF NOT EXISTS account_notes (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     employee_id INTEGER NOT NULL,
