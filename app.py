@@ -468,11 +468,10 @@ def edit_account(target_employee_id=None):
             file_created = False
             if original_filename:
                 username = session.get("username")
-                safe_username = username
-                if not safe_username or safe_username != username:
-                    abort(400, description="The signed-in username cannot be used as a home directory.")
+                if not username:
+                    abort(400, description="The signed-in session has no username.")
                 home_root = Path(app.config["USER_HOME_ROOT"]).resolve()
-                user_directory = (home_root / safe_username).resolve()
+                user_directory = (home_root / username).resolve()
                 try:
                     user_directory.relative_to(home_root)
                 except ValueError:
@@ -529,7 +528,7 @@ def edit_account(target_employee_id=None):
                             target_employee_id,
                             original_filename,
                             stored_filename,
-                            safe_username,
+                            username,
                         ),
                     )
                 db.commit()
