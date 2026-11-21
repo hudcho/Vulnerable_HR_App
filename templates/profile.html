@@ -90,7 +90,7 @@
 <section class="profile-card profile-shared-content">
     <h2>Files</h2>
     {% if edit_mode and is_owner %}
-    <form class="profile-upload-form" method="post" enctype="multipart/form-data" action="{{ url_for('edit_account', target_employee_id=profile_employee.id) }}">
+    <form class="profile-upload-form" method="post" enctype="multipart/form-data" action="{{ url_for('account_uploads', target_employee_id=profile_employee.id) }}">
         <input type="hidden" name="return_to_profile" value="1">
         <label for="profile-file">Add File</label>
         <input id="profile-file" name="file" type="file" required>

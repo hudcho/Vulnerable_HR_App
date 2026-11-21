@@ -417,7 +417,7 @@ def directory():
 @app.route("/account", methods=("GET", "POST"))
 @app.route("/account/<int:target_employee_id>", methods=("GET", "POST"))
 @login_required
-def edit_account(target_employee_id=None):
+def account_uploads(target_employee_id=None):
     """Display or save an optional file attachment.
 
     ``/account`` targets the signed-in employee; the ID route can target another
@@ -560,7 +560,7 @@ def edit_account(target_employee_id=None):
         (target_employee_id,),
     ).fetchall()
     return render_template(
-        "edit_account.html",
+        "account_uploads.html",
         employee=employee,
         account_target=account_target,
         can_upload=is_owner,
