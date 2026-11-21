@@ -583,9 +583,8 @@ def profile(employee_id):
         session.clear()
         return redirect(url_for("login"))
 
-    own_profile = employee["id"] == employee_id
-    can_manage_profile = own_profile or has_full_access(employee)
-    full_access = can_manage_profile
+    is_owner = employee["id"] == employee_id
+    full_access = is_owner or has_full_access(employee)
     if full_access:
         profile_employee = get_db().execute(
             """
@@ -609,7 +608,7 @@ def profile(employee_id):
         abort(404)
     account_notes = []
     uploads = []
-    edit_mode = can_manage_profile and request.args.get("edit") == "1"
+    edit_mode = full_access and request.args.get("edit") == "1"
     if full_access:
         account_notes = get_db().execute(
             """
@@ -633,9 +632,8 @@ def profile(employee_id):
         "profile.html",
         employee=employee,
         profile_employee=profile_employee,
-        full_profile_access=full_access,
-        can_manage_profile=can_manage_profile,
-        own_profile=own_profile,
+        full_access=full_access,
+        is_owner=is_owner,
         edit_mode=edit_mode,
         account_notes=account_notes,
         uploads=uploads,

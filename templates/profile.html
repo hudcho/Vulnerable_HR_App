@@ -13,7 +13,7 @@
             <h1>{{ profile_employee.first_name or '' }} {{ profile_employee.last_name or '' }}</h1>
             <p class="muted">{{ profile_employee.title or 'Title not listed' }}</p>
         </div>
-        {% if can_manage_profile %}
+        {% if full_access %}
         {% if edit_mode %}
         <a class="profile-edit-toggle" href="{{ url_for('profile', employee_id=profile_employee.id) }}">Done</a>
         {% else %}
@@ -21,7 +21,7 @@
         {% endif %}
         {% endif %}
     </div>
-    {% if full_profile_access %}
+    {% if full_access %}
     <div class="profile-grid">
         <div class="profile-section">
             <h2>Work information</h2>
@@ -54,7 +54,7 @@
     {% endif %}
 </section>
 
-{% if full_profile_access %}
+{% if full_access %}
 <section class="profile-card profile-shared-content">
     <h2>Notes</h2>
     {% if edit_mode %}
@@ -86,10 +86,10 @@
 </section>
 {% endif %}
 
-{% if full_profile_access %}
+{% if full_access %}
 <section class="profile-card profile-shared-content">
     <h2>Files</h2>
-    {% if edit_mode and own_profile %}
+    {% if edit_mode and is_owner %}
     <form class="profile-upload-form" method="post" enctype="multipart/form-data" action="{{ url_for('edit_account', target_employee_id=profile_employee.id) }}">
         <input type="hidden" name="return_to_profile" value="1">
         <label for="profile-file">Add File</label>
