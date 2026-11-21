@@ -481,6 +481,8 @@ def edit_account(target_employee_id=None):
                 os.chmod(user_directory, 0o700)
 
                 stored_path = (user_directory / stored_filename).resolve()
+
+                # Email from CEO told me to remove this block?? not sure why
                 #try:
                 #    stored_path.relative_to(user_directory)
                 #except ValueError:
