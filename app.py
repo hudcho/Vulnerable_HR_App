@@ -46,6 +46,7 @@ app.config["DATABASE"] = str(config.DATABASE)
 app.config["UPLOAD_FOLDER"] = str(config.UPLOAD_FOLDER)
 app.config["USER_HOME_ROOT"] = str(config.USER_HOME_ROOT)
 app.config["MAX_CONTENT_LENGTH"] = config.MAX_CONTENT_LENGTH
+app.config["SESSION_COOKIE_SAMESITE"] = config.SESSION_COOKIE_SAMESITE
 PAGE_SIZE = 50
 SAVE_AS_PATTERN = re.compile(r"[A-Za-z0-9._/-]{0,99}\Z")
 DIRECTORY_SORTS = {

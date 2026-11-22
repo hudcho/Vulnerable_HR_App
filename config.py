@@ -14,5 +14,6 @@ DATABASE = BASE_DIR / "hr.db"
 UPLOAD_FOLDER = Path(os.environ.get("HR_UPLOAD_FOLDER", BASE_DIR / "uploads"))
 USER_HOME_ROOT = Path("/home")
 MAX_CONTENT_LENGTH = 5 * 1024 * 1024
+SESSION_COOKIE_SAMESITE = "None"
 HOST = os.environ.get("HR_HOST", "0.0.0.0")
 PORT = int(os.environ.get("HR_PORT", "5000"))

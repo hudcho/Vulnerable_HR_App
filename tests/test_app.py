@@ -35,3 +35,12 @@ def test_profile_redirects_to_login(client):
 def test_app_test_configuration(client):
     assert client.application.config["TESTING"] is True
     assert client.application.config["SECRET_KEY"]
+
+
+def test_session_cookie_uses_strict_samesite(client):
+    with client.session_transaction() as session:
+        session["employee_id"] = 1
+
+    response = client.get("/logout")
+
+    assert "SameSite=Strict" in response.headers["Set-Cookie"]
